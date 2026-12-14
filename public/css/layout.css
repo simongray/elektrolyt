@@ -681,8 +681,31 @@ main h1,
   object-fit: cover;
 }
 
-.episode-intro p {
+.episode-intro p,
+.show-intro > p {
   margin: 0;
+}
+
+/* The parts beside the artwork: an episode's facts, then its buttons in a
+   row that takes what's left of the artwork's height, at its bottom, and
+   the error of a show's subscription */
+.episode-intro {
+  grid-template-rows: auto auto 1fr;
+}
+
+.episode-intro img {
+  grid-row: 2 / -1;
+}
+
+.episode-intro > p,
+.episode-actions,
+.show-intro > p {
+  grid-column: 2;
+}
+
+.episode-actions {
+  align-self: end;
+  margin-top: var(--space-2);
 }
 
 /* The box that marks an episode done, last in its line of facts: it stays
@@ -701,27 +724,6 @@ main h1,
   vertical-align: -0.15em;
 }
 
-/* The parts beside the artwork, as tall as it at least, with the buttons
-   and choices at the bottom, level with the artwork's */
-.episode-intro-body,
-.show-intro-body {
-  display: flex;
-  flex-direction: column;
-  grid-column: 2;
-  align-self: stretch;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-
-.episode-intro-body > *,
-.show-intro-body > * {
-  margin: 0;
-}
-
-.episode-actions {
-  margin-top: auto;
-}
-
 .episode-intro button {
   justify-self: start;
 }
@@ -730,23 +732,21 @@ main h1,
   .episode-intro,
   .show-intro {
     grid-template-columns: 10rem minmax(0, 1fr);
+  }
+
+  .show-intro {
     grid-template-rows: auto 1fr;
   }
 
   .episode-intro img,
   .show-intro img {
-    grid-row: 1 / span 2;
+    grid-row: 1 / -1;
     width: 10rem;
   }
 
   .episode-intro > hgroup,
   .show-intro > .with-bookmark {
     grid-column: 2;
-  }
-
-  .episode-intro-body,
-  .show-intro-body {
-    grid-row: 2;
   }
 }
 
@@ -833,10 +833,10 @@ main h1,
 
   .episode-intro > hgroup,
   .show-intro > .with-bookmark,
-  .episode-intro-body,
-  .show-intro-body {
+  .episode-intro > p,
+  .episode-actions,
+  .show-intro > p {
     grid-column: 1;
-    grid-row: auto;
   }
 
   .with-details > aside {
