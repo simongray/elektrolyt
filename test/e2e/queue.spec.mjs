@@ -51,22 +51,26 @@ test('Play next and Play last turn into Unqueue, which keeps the focus', async (
   }
 });
 
-test('Mark played takes an episode out of the queue, and keeps the focus', async ({ page }) => {
+test('ticking Done takes an episode out of the queue, and unticking it puts it back', async ({ page }) => {
   const main = page.getByRole('main');
-  const mark = main.getByRole('button', { name: 'Mark played', exact: true });
-  const unmark = main.getByRole('button', { name: 'Mark unplayed' });
+  const done = main.getByRole('checkbox', { name: 'Done', exact: true });
+  const unqueue = main.getByRole('button', { name: 'Unqueue' });
   await page.goto(episodePath(first));
   await main.getByRole('button', { name: 'Play last' }).press('Enter');
   await expect(announcement(page)).toHaveText(`Added ${first.title} to the queue`);
+  await expect(done).not.toBeChecked();
 
-  await mark.press('Enter');
+  await done.press('Space');
   await expect(announcement(page)).toHaveText(`Marked ${first.title} played`);
-  await expect(unmark).toBeFocused();
-  await expect(main.getByRole('button', { name: 'Unqueue' })).toHaveCount(0);
+  await expect(done).toBeChecked();
+  await expect(done).toBeFocused();
+  await expect(unqueue).toHaveCount(0);
 
-  await unmark.press('Enter');
+  await done.press('Space');
   await expect(announcement(page)).toHaveText(`Marked ${first.title} unplayed`);
-  await expect(mark).toBeFocused();
+  await expect(done).not.toBeChecked();
+  await expect(done).toBeFocused();
+  await expect(unqueue).toBeVisible();
 });
 
 test("a row's buttons end it where there's room, and go under its title on a phone", async ({ page }) => {

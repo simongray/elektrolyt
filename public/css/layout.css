@@ -685,6 +685,22 @@ main h1,
   margin: 0;
 }
 
+/* The box that marks an episode done, last in its line of facts: it stays
+   on one line with its word, and the two are a target taller than the
+   line without moving it, past the 24 px of WCAG 2.2, SC 2.5.8 Target
+   Size (Minimum) */
+.episode-intro p label {
+  display: inline-block;
+  margin-block: -0.3em;
+  padding-block: 0.3em;
+  white-space: nowrap;
+}
+
+.episode-intro p input[type="checkbox"] {
+  margin: 0 0.35em 0 0;
+  vertical-align: -0.15em;
+}
+
 /* The parts beside the artwork, as tall as it at least, with the buttons
    and choices at the bottom, level with the artwork's */
 .episode-intro-body,

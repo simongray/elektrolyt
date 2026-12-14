@@ -125,12 +125,32 @@
         "Play last"]))))
 
 (def mark-id
-  "The id of the button that marks an episode played or unplayed."
+  "The id of the checkbox that marks an episode played or unplayed."
   "played-mark")
 
 (def undo-id
   "The id of the button that undoes marking several episodes played."
   "played-undo")
+
+;; Played is a state of the episode, which the listener sets and which
+;; hearing it to its end sets too. So it's a checkbox with one label for
+;; both states, among the facts, where the page says it. Its change moves
+;; no focus and opens nothing (WCAG 2.2, SC 3.2.2 On Input).
+;; https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/
+;; https://www.w3.org/WAI/WCAG22/Understanding/on-input.html
+;;
+;; TODO: keep the box from moving as it's ticked
+(defn played-box
+  "The checkbox that says whether the episode `page` is played, by its
+  `entry` in the profile, and marks it played or unplayed."
+  [{:keys [id title] :as page} entry]
+  (let [played? (boolean (:played? entry))]
+    [:label
+     [:input {:type    "checkbox"
+              :id      mark-id
+              :checked played?
+              :on      {:change [[(if played? :played/unmark :played/mark) id title]]}}]
+     "Done"]))
 
 ;; The buttons are here rather than in the list of episodes, whose rows have
 ;; none. Their keys keep them from turning into the buttons that queue the
@@ -139,22 +159,13 @@
 ;; finds them at the start of its name.
 ;; https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html
 (defn mark-buttons
-  "The buttons that mark the episode `page` in `state` played or unplayed by
-  its `entry` in the profile. In a serial, one marks those before it in its
-  season too, which another undoes."
-  [state {:keys [id guid item-guid title] :as page} entry]
-  (let [played?             (:played? entry)
-        [icon action words] (if played?
-                              [icons/arrow-counter-clockwise :played/unmark "Mark unplayed"]
-                              [icons/check :played/mark "Mark played"])
-        earlier             (when-not played?
-                              (show/earlier-unplayed (:library state) (show/source state guid) item-guid))]
+  "The buttons that mark more than the episode `page` in `state`, by its
+  `entry` in the profile. In a serial, one marks it and those before it in
+  its season played, which another undoes."
+  [state {:keys [id guid item-guid] :as page} entry]
+  (let [earlier (when-not (:played? entry)
+                  (show/earlier-unplayed (:library state) (show/source state guid) item-guid))]
     (list
-     [controls-ui/button {:replicant/key mark-id
-                          :id            mark-id
-                          :icon          icon
-                          :on            {:click (controls-ui/single-click [[action id title]])}}
-      words]
      (when (seq earlier)
        [controls-ui/button {:replicant/key "played-up-to"
                             :icon          icons/checks
@@ -162,7 +173,7 @@
                             :on            {:click (controls-ui/single-click [[:played/mark-up-to id earlier]])}}
         "Mark so far"
         [:span.visually-hidden " as played"]])
-     (when-let [{:keys [label]} (played/offered state id)]
+     (when-let [label (:label (played/offered state id))]
        [:button {:replicant/key undo-id
                  :type          "button"
                  :id            undo-id
@@ -197,8 +208,8 @@
 ;; https://html.spec.whatwg.org/multipage/sections.html#the-hgroup-element
 (defn intro
   "The header of the article of the episode `page` in `state`: the
-  `heading` with its show, the artwork, the facts, and the buttons that
-  play, queue and mark it."
+  `heading` with its show, the artwork, the facts, the last of which marks
+  it played, and the buttons that play and queue it."
   [state heading {:keys [id show language numbering published explicit? ai-content? supplement]
                   :as   page}]
   (let [entry    (player/entry (:library state) id)
@@ -216,7 +227,7 @@
                 (when explicit? "Explicit")
                 (when ai-content? "Made with AI")
                 (facts-ui/labelled-source supplement)
-                (when (:played? entry) "Played")]))
+                (played-box page entry)]))
       [:div.episode-actions
        (play-button page (:player state) entry (player/start-time duration (link-time state)))
        (queue-buttons page (queue/place state id))
