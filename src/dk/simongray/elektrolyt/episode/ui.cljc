@@ -219,19 +219,18 @@
      [:hgroup heading [:p [:a {:href (:href show) :lang (text/lang language)} (:title show)]]]
      (artwork/img page 256 (merge {:fetchpriority "high" :sizes artwork/intro-sizes :under true}
                                   (colors/placeholder state page)))
-     [:div.episode-intro-body
-      (facts-ui/line
-       (concat (numbering-facts numbering)
-               [(some-> published time-ui/date)
-                (facts-ui/time-left duration entry)
-                (when explicit? "Explicit")
-                (when ai-content? "Made with AI")
-                (facts-ui/labelled-source supplement)
-                (played-box page entry)]))
-      [:div.episode-actions
-       (play-button page (:player state) entry (player/start-time duration (link-time state)))
-       (queue-buttons page (queue/place state id))
-       (mark-buttons state page entry)]]]))
+     (facts-ui/line
+      (concat (numbering-facts numbering)
+              [(some-> published time-ui/date)
+               (facts-ui/time-left duration entry)
+               (when explicit? "Explicit")
+               (when ai-content? "Made with AI")
+               (facts-ui/labelled-source supplement)
+               (played-box page entry)]))
+     [:div.episode-actions
+      (play-button page (:player state) entry (player/start-time duration (link-time state)))
+      (queue-buttons page (queue/place state id))
+      (mark-buttons state page entry)]]))
 
 (defn source
   "The site of the feed `supplement` that an episode came from, as a link
