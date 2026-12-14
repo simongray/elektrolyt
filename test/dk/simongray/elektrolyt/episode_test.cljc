@@ -79,6 +79,18 @@
     (is (identical? page (episode/page state g hash-2 nil time-link))
         "made once for the same feed")))
 
+(deftest the-notes-of-an-episode-in-plain-text
+  (let [notes "Questions:\n1. Why?\n2. How?\n---\nMore at https://example.org/more."
+        state (assoc-in (loaded false) [:feeds url :feed :rss/items 0 :rss/description] notes)
+        [p ol hr [_ _ text a end]] (:notes (episode/page state g hash-2 nil time-link))]
+    (is (= [[:p {} "Questions:"] [:ol {} [:li {} "Why?"] [:li {} "How?"]] [:hr {}]]
+           [p ol hr])
+        "a list for the numbered lines, and a rule for the line of dashes")
+    (is (= ["More at " "."] [text end]))
+    (is (= {:href "https://example.org/more" :target "_blank" :aria-describedby "new-tab-note"}
+           (second a))
+        "a bare address as a link that opens in a new tab, like the links of the notes")))
+
 (deftest what-the-page-takes-of-the-episode-and-its-show
   (let [fed  (assoc feed
                     :podcast/license   {:content "CC-BY-4.0"}

@@ -569,6 +569,35 @@ main h1,
   text-indent: 1.5em;
 }
 
+/* A run of lines, e.g. credits or a tracklist, stands half a line apart
+   from the prose around it and starts flush, and so does the paragraph
+   after it.
+   Butterick: a first-line indent or a space between paragraphs, never both.
+   https://practicaltypography.com/first-line-indents.html */
+.show-notes p:has(br) {
+  margin-block: 0.5lh;
+}
+
+.show-notes p:has(br),
+.show-notes p:has(br) + p {
+  text-indent: 0;
+}
+
+/* a list stands apart the same way, and hangs at the paragraphs' indent,
+   with room for a number of two digits */
+.show-notes :is(ol, ul) {
+  margin-block: 0.5lh;
+  padding-inline-start: 1.5em;
+}
+
+.show-notes :is(ol, ul) :is(ol, ul) {
+  margin-block: 0;
+}
+
+.show-notes li {
+  padding-inline-start: 0.25em;
+}
+
 /* The links to the lists of the directories, in a row that wraps */
 .search-jump {
   margin-block: var(--space-3);

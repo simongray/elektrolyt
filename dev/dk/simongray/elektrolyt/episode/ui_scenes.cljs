@@ -177,6 +177,66 @@
   the app's own words stay English."
   (ui/page (episode-page {:feed german :whole? false})))
 
+(defn with-notes
+  "What :feeds keeps of the feed of the scenes' show when its episode has
+  the `notes`."
+  [notes]
+  {:feed (assoc feed :rss/items [(assoc item :rss/description notes)]) :whole? false})
+
+(def plain-notes
+  "Show notes in plain text with one newline after each line: prose,
+  credits and numbered questions."
+  (str "For more than a hundred years a ferry has sailed between the two "
+       "islands. Now a bridge is to take its place, and the islanders are "
+       "split.\n"
+       "We join one of the last crossings and meet the skipper, who has "
+       "stood at the helm for 31 years. Her story starts at 12:34.\n"
+       "Host: Mette Friis.\n"
+       "Producer: Anders Lund.\n"
+       "This week's questions:\n"
+       "1. Who owns the view from the berth, now that the harbour is to be a "
+       "car park for the cars that used to queue there?\n"
+       "2. What becomes of a place once it's easy to get to?\n"
+       "3. Is a bridge a road or a building?"))
+
+(defscene with-notes-in-plain-text
+  "An episode whose notes are plain text with one newline after each line.
+  The long lines are paragraphs, the short ones in a row stay a run of
+  lines, set off from the prose, and the numbered ones are a list."
+  (ui/page (episode-page (with-notes plain-notes))))
+
+(def plain-links
+  "Show notes in plain text with bullets, bare addresses and a line of
+  dashes."
+  (str "This week we talk to a lighthouse keeper about fog, radio and forty "
+       "winters alone on the rock.\n\n"
+       "In this episode:\n"
+       "- Why the lamp still turns by clockwork\n"
+       "- The storm that took the boathouse, and the winter it took to build "
+       "a new one from what washed ashore\n"
+       "- What the radio is for now\n\n"
+       "Read the full story at https://example.org/stories/lighthouse (or "
+       "the short one: https://example.org/short).\n"
+       "More from the show: www.example.org/more.\n"
+       "Write to us: letters@example.org\n\n"
+       "----------------------------------------\n"
+       "Music by The Example Band, used with permission."))
+
+(defscene with-bare-addresses-in-its-notes
+  "Notes in plain text with bullets, a line of dashes and bare addresses:
+  a list, a rule, and links that say where they leave the app to, without
+  the full stop or the bracket after an address."
+  (ui/page (episode-page (with-notes plain-links))))
+
+(defscene with-one-link-in-its-notes
+  "Notes that are text with one link in them and no other tag, like DR's
+  previews: they're read by their lines, like plain text."
+  (ui/page (episode-page (with-notes (str "Two men on a veranda make a deal that changes everything. One "
+                                          "of them knows it, and the other still thinks he's on holiday.\n"
+                                          "Host: Mette Friis.\n"
+                                          "Hear the whole episode in "
+                                          "<a href=\"https://example.org/app\">the app</a>.")))))
+
 (def spanish-transcript
   "The reference to a transcript in Spanish, which the podcast namespace's
   transcript tag names."
