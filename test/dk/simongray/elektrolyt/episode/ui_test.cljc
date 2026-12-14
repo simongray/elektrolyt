@@ -121,31 +121,40 @@
                                                         (update :rss/items (comp vec reverse)))
                                             :whole? true}}})
         earlier [[(first (:id page)) "https://example.org/?p=1"]]]
-    (is (= ["Mark played"] (texts state nil)))
-    (is (= ["Mark unplayed"] (texts state {:played? true})) "which turns into its opposite once it's played")
-    (is (= (controls/single-click [[:played/mark (:id page) (:title page)]])
-           (get-in (first (buttons state nil)) [1 :on :click]))
-        "once for a double click")
-    (is (= (controls/single-click [[:played/unmark (:id page) (:title page)]])
-           (get-in (first (buttons state {:played? true})) [1 :on :click])))
-    (is (= [icons/check icons/arrow-counter-clockwise]
-           (map (comp :icon second) (concat (buttons state nil) (buttons state {:played? true})))))
-    (is (= ["Mark played" "Mark so far as played"] (texts serial nil))
-        "and in a serial, a button for the episodes before it")
+    (is (empty? (texts state nil)) "none for the episode alone, which its checkbox marks")
+    (is (= ["Mark so far as played"] (texts serial nil))
+        "but in a serial, a button for it and the episodes before it")
     (is (= [[:span.visually-hidden " as played"]]
-           (elements :span.visually-hidden (second (buttons serial nil))))
+           (elements :span.visually-hidden (first (buttons serial nil))))
         "whose last words are for a screen reader")
     (is (= (controls/single-click [[:played/mark-up-to (:id page) earlier]])
-           (get-in (second (buttons serial nil)) [1 :on :click])))
-    (is (= ["Mark unplayed"] (texts serial {:played? true})) "but not once it's played")
-    (let [undoing (assoc serial :played-undo {:episode (:id page) :label "marking 2 episodes played" :ids earlier}
-                         :library {:profile (profile/mark-all-played (:profile (library/make "test")) earlier
-                                                                     #inst "2026-11-06T12:00:00Z")})]
-      (is (= ["Mark played" "Undo marking 2 episodes played"] (texts undoing nil))
+           (get-in (first (buttons serial nil)) [1 :on :click]))
+        "once for a double click")
+    (is (= icons/checks (get-in (first (buttons serial nil)) [1 :icon])))
+    (is (empty? (texts serial {:played? true})) "but not once it's played")
+    (let [played  {:profile (profile/mark-all-played (:profile (library/make "test")) earlier
+                                                     #inst "2026-11-06T12:00:00Z")}
+          undoing (assoc serial
+                         :played-undo {:episode (:id page) :label "marking 2 episodes played" :ids earlier}
+                         :library     played)]
+      (is (= ["Undo marking 2 episodes played"] (texts undoing nil))
           "whose undo takes its place, since those are played by then")
       (is (= [[:span.visually-hidden " marking 2 episodes played"]]
-             (elements :span.visually-hidden (second (buttons undoing nil))))
-          "which shows as Undo alone"))))
+             (elements :span.visually-hidden (first (buttons undoing nil))))
+          "which shows as Undo alone")
+      (is (empty? (texts (assoc-in undoing [:played-undo :label] nil) nil))
+          "and no button for the undo of one mark, which unticking the checkbox is"))))
+
+(deftest the-checkbox-that-marks-it
+  (let [page  (episode-ui/route-page (episode-page nil))
+        input #(first (elements :input (episode-ui/played-box page %)))]
+    (is (= ["Done" "Done"] (map #(text-of (episode-ui/played-box page %)) [nil {:played? true}]))
+        "one label, ticked or not")
+    (is (= [false true] (map (comp :checked second input) [nil {:played? true}])))
+    (is (= [[:played/mark (:id page) (:title page)]] (get-in (input nil) [1 :on :change])))
+    (is (= [[:played/unmark (:id page) (:title page)]] (get-in (input {:played? true}) [1 :on :change]))
+        "which a change takes off again")
+    (is (= episode-ui/mark-id (get-in (input nil) [1 :id])) "where the focus goes after an undo")))
 
 (deftest the-page-of-an-episode
   (let [x (ui/page (episode-page nil))]
@@ -186,15 +195,15 @@
   (let [state (episode-page nil)
         page  (episode-ui/route-page state)
         intro #(episode-ui/intro state [:h1 "Episode 2"] (merge page %))]
-    (is (= "Episode 2, 1h, Explicit"
+    (is (= "Episode 2, 1h, Explicit, Done"
            (spoken (second (elements :p (intro {:numbering {:type "full" :episode 2} :published nil
                                                 :explicit? true})))))
-        "after the show, which is the heading's subtitle")
-    (is (= "Episode 2, 1h, From drpodcast.nu"
+        "after the show, which is the heading's subtitle, with the checkbox that marks it played last")
+    (is (= "Episode 2, 1h, From drpodcast.nu, Done"
            (spoken (second (elements :p (intro {:numbering  {:type "full" :episode 2} :published nil
                                                 :supplement "https://drpodcast.nu/genstart/feed.xml"})))))
         "and the feed it came from when that isn't its show's own")
-    (is (= "Episode 2, 1h 2m"
+    (is (= "Episode 2, 1h 2m, Done"
            (spoken (second (elements :p (episode-ui/intro (assoc-in state [:episodes (:id page) :result :duration] 3720)
                                                           [:h1 "Episode 2"]
                                                           (merge page {:numbering {:type "full" :episode 2} :published nil}))))))

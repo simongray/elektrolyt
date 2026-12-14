@@ -96,8 +96,8 @@
                            {:player (assoc (episode/playable page) :playing? true)}))))
 
 (defscene marked-played
-  "An episode that the listener heard or marked played: the button that
-  marks it unplayed takes the place of Mark played."
+  "An episode that the listener heard or marked played: the checkbox at the
+  end of its facts is ticked, and unticking it marks it unplayed."
   (ui/page (episode-page from-the-start
                          {:library (library/update-profile (library/make "scenes") profile/mark-all-played [(id)])})))
 

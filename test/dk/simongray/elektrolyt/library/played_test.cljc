@@ -50,18 +50,26 @@
     (is (played? marked 2))
     (is (= [(id 1)] (in-queue marked)) "out of the queue")
     (is (= "Marked Episode 2 played" (:announcement marked)) "as a screen reader hears")
-    (is (nil? (:played-undo marked)) "with no undo, since its button turns into Mark unplayed"))
+    (is (nil? (:label (played/offered marked (id 2)))) "with an undo that has no button")
+    (let [unmarked (changed marked (played/unmarked marked (id 2) "Episode 2"))]
+      (is (not (played? unmarked 2)))
+      (is (= [(id 1) (id 2)] (in-queue unmarked)) "which unmarking it right after puts back in the queue")
+      (is (= "Marked Episode 2 unplayed" (:announcement unmarked)))
+      (is (nil? (:played-undo unmarked)))))
   (let [state  (assoc (queued 1 2) :player {:id (id 1)})
         marked (changed state (played/marked state (id 1) "Episode 1"))]
     (is (played? marked 1))
     (is (= [(id 1) (id 2)] (in-queue marked)) "but the one that the player shows stays in it"))
   (let [begun    {:library (library/update-profile lib profile/progress (id 1) 100 600)}
         marked   (changed begun (played/marked begun (id 1) "Episode 1"))
-        unmarked (changed marked (played/unmarked (id 1) "Episode 1"))]
-    (is (not (played? unmarked 1)))
-    (is (= 0 (:position (profile/episode-entry (profile-of unmarked) (id 1))))
-        "and marking it unplayed starts it over")
-    (is (= "Marked Episode 1 unplayed" (:announcement unmarked)))))
+        position #(:position (profile/episode-entry (profile-of %) (id 1)))]
+    (is (= 100 (position (changed marked (played/unmarked marked (id 1) "Episode 1"))))
+        "and unmarking it right after keeps where it was heard to")
+    (let [later    (changed marked (played/marked marked (id 2) "Episode 2"))
+          unmarked (changed later (played/unmarked later (id 1) "Episode 1"))]
+      (is (not (played? unmarked 1)))
+      (is (= 0 (position unmarked)) "while unmarking it after another change of the marks starts it over")
+      (is (= "Marked Episode 1 unplayed" (:announcement unmarked))))))
 
 (deftest marking-up-to-an-episode-and-its-undo
   (let [state  (-> (queued 1 3 4)

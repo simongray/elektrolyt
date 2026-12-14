@@ -401,7 +401,7 @@
 
 (nxr/register-effect! :played/unmark
   (fn [_ store id title]
-    (changed! store (played/unmarked id title))))
+    (changed! store (played/unmarked @store id title))))
 
 (nxr/register-effect! :played/mark-up-to
   (fn [_ store id earlier]
