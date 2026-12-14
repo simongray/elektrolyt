@@ -11,7 +11,14 @@
  ;; arrive in stages do. Switch back to the release on Clojars once #83 is
  ;; merged and released.
  ;; https://github.com/cjohansen/replicant/pull/83
- :deps  {dk.simongray/podcast-clj {:mvn/version "0.5.3"}
+ ;;
+ ;; podcast-clj and html-pieces come from commits of their master branches
+ ;; until their next releases. html-pieces is named here too, since
+ ;; websub-clj, below podcast-clj, asks for the last release of it.
+ :deps  {dk.simongray/podcast-clj {:git/url "https://github.com/simongray/podcast-clj"
+                                   :git/sha "d5b314435e61fd3c1a35949e0005c6a8a7da647a"}
+         dk.simongray/html-pieces {:git/url "https://github.com/simongray/html-pieces"
+                                   :git/sha "da5666191242149d2e5d6f10e73bdd399d85b6f0"}
          dk.simongray/play-nice   {:mvn/version "0.7.0"}
          dk.simongray/colour-coded {:mvn/version "0.3.1"}
          no.cjohansen/replicant   {:git/url "https://github.com/pyze/replicant.git"
