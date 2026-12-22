@@ -4,6 +4,9 @@
             [clojure.test :refer [deftest is testing]]
             [cognitect.transit :as transit]
             [dk.simongray.elektrolyt.server :as server]
+            [dk.simongray.like-minded.store :as store]
+            [dk.simongray.like-minded.store.webdav :as webdav]
+            [dk.simongray.wary-fetch :as http]
             [dk.simongray.wary-fetch.proxy :as proxy]
             [io.pedestal.connector.test :refer [response-for]]
             [taoensso.telemere :as tel])
@@ -148,12 +151,12 @@
     (let [{:keys [status headers body]} (response-for connector :get "/api/server")]
       (is (= 200 status))
       (is (= "application/transit+json" (get headers "Content-Type")))
-      (is (= {:podcastindex? false} (read-transit body)))))
+      (is (= {:podcastindex? false :sync? false} (read-transit body)))))
   (testing "and the server signs for the Podcast Index with its credentials"
     (let [signing (server/connector {:port         8400
                                      :client-dir   "public"
                                      :podcastindex {:key "K" :secret "S"}})]
-      (is (= {:podcastindex? true}
+      (is (= {:podcastindex? true :sync? false}
              (read-transit (:body (response-for signing :get "/api/server"))))))))
 
 (deftest secrets-test
@@ -217,3 +220,72 @@
     (is (= 403 (:status (response-for connector :post "/proxy"
                                       :headers {"sec-fetch-site"
                                                 "cross-site"}))))))
+
+(deftest names-test
+  (let [named (server/connector {:port       8400
+                                 :client-dir "public"
+                                 :names      #{"pi.example.ts.net"}})
+        get!  #(:status (response-for named :get "/" :headers (merge page %)))]
+    (testing "the server answers to a name that it's given, e.g. on a tailnet"
+      (is (= 200 (get! {"host" "pi.example.ts.net:8443"}))))
+    (testing "but to no other"
+      (is (= 403 (get! {"host" "evil.example"}))))
+    (testing "and not to the public internet through Tailscale Funnel"
+      (is (= 403 (get! {"host"                     "pi.example.ts.net"
+                        "tailscale-funnel-request" "?1"}))))))
+
+(defn through
+  "The HTTP client of like-minded's WebDAV store stood in by the connector
+  `c`: a request map sent through Pedestal, its answer in the client's
+  shape."
+  [c]
+  (fn [request]
+    (let [{:keys [method url headers body]} (http/revealed request)
+          path     (str/replace url #"^https?://[^/]+" "")
+          headers  (update-keys headers str/lower-case)
+          response (apply response-for c method path
+                          (concat (when body [:body body])
+                                  (when headers [:headers headers])))]
+      (update response :headers
+              #(into {} (map (fn [[k v]] [(str/lower-case k) [v]])) %)))))
+
+(deftest sync-folder-test
+  (let [dir     (.toFile (Files/createTempDirectory "sync" (make-array FileAttribute 0)))
+        syncing (server/connector {:port 8400 :client-dir "public" :sync-dir (str dir)})
+        dav     (webdav/store "http://localhost:8400/dav/")]
+    (try
+      (testing "the server says that it keeps a sync folder"
+        (is (true? (:sync? (read-transit (:body (response-for syncing :get "/api/server")))))))
+      (testing "which like-minded's WebDAV store reads and writes"
+        (with-redefs [http/send! (through syncing)]
+          (let [{:keys [ok? checks]} (store/check! dav)]
+            (is ok?)
+            (is (every? :ok? checks) (pr-str (remove :ok? checks))))
+          ((:put dav) "phone.json" "{}" {})
+          (is (= ["phone.json"] (map :name ((:list dav)))))))
+      (testing "with its documents in the folder"
+        (is (= "{}" (slurp (io/file dir "phone.json")))))
+      (testing "but not for a page of another site"
+        (is (= 403 (:status (response-for syncing :put "/dav/phone.json"
+                                          :headers {"sec-fetch-site" "cross-site"}
+                                          :body "{}")))))
+      (finally
+        (run! io/delete-file (reverse (file-seq dir))))))
+  (testing "a server without a sync folder has no /dav/"
+    (is (= 404 (:status (response-for connector :propfind "/dav/"))))))
+
+(deftest settings-test
+  (testing "a listener's own server has a release of the app and a sync folder"
+    (is (= {:client-dir "target/release" :release? true :sync-dir ".cache/sync" :names #{}}
+           (server/settings {}))))
+  (testing "with the names and the port that the environment gives"
+    (is (= {:names #{"pi.example.ts.net" "other"} :port 8401}
+           (select-keys (server/settings {"ELEKTROLYT_NAMES" " pi.example.ts.net, ,other"
+                                          "ELEKTROLYT_PORT"  "8401"})
+                        [:names :port]))))
+  (testing "a blank variable counts as none"
+    (is (= (server/settings {})
+           (server/settings {"ELEKTROLYT_NAMES" " " "ELEKTROLYT_PORT" ""}))))
+  (testing "and a port that isn't a number stops the start"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"ELEKTROLYT_PORT is not a port number"
+                          (server/settings {"ELEKTROLYT_PORT" "eighty"})))))

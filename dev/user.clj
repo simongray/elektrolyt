@@ -29,11 +29,16 @@
   beside the checkouts."
   (or (System/getenv "PODCAST_APP_SECRETS") "../secrets.edn"))
 
+(def sync-dir
+  "The folder of the documents that this machine's browsers sync through."
+  ".cache/sync")
+
 (defn start!
-  "Start the server with the secrets file, and the watch. Both are no-ops
-  when they're already running."
+  "Start the server with the secrets file and the sync folder, and the
+  watch. Both are no-ops when they're already running."
   []
-  ((requiring-resolve 'dk.simongray.elektrolyt.server/start!) {:secrets secrets})
+  ((requiring-resolve 'dk.simongray.elektrolyt.server/start!)
+   {:secrets secrets :sync-dir sync-dir})
   (watch!))
 
 (defn stop!
@@ -92,7 +97,7 @@
    (release! opts)
    ((requiring-resolve 'dk.simongray.elektrolyt.server/stop!))
    ((requiring-resolve 'dk.simongray.elektrolyt.server/start!)
-    {:secrets secrets :client-dir release-dir :release? true})))
+    {:secrets secrets :sync-dir sync-dir :client-dir release-dir :release? true})))
 
 (comment
   (start!)

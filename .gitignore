@@ -15,5 +15,5 @@ public/js/
 dev-resources/public/js/
 dev-resources/public/index.html
 
-# the server's thumbnails of artwork
+# the server's thumbnails of artwork and its sync folder
 .cache/

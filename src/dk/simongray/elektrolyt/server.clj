@@ -1,14 +1,20 @@
 (ns dk.simongray.elektrolyt.server
   "The app's server, which serves the app's files, the proxy through which
   the app fetches feeds, and thumbnails of artwork, all on one origin.
+  With a folder for them, it also keeps the documents that the listener's
+  devices sync through, at /dav/.
 
   It listens on localhost alone, since it checks no credentials and the
-  proxy fetches any public URL. With the Podcast Index's credentials, the
-  proxy signs the requests to it, so that the secret stays on the server."
+  proxy fetches any public URL. A private network can reach it through a
+  proxy in front, e.g. Tailscale Serve, under a name that the server is
+  told to answer to. With the Podcast Index's credentials, the proxy signs
+  the requests to it, so that the secret stays on the server."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [cognitect.transit :as transit]
+            [dk.simongray.like-minded.store.folder :as folder]
+            [dk.simongray.like-minded.store.webdav.server :as webdav-server]
             [dk.simongray.podcast.directory.podcastindex :as podcastindex]
             [dk.simongray.podcast.util.client :as client]
             [dk.simongray.podcast.util.ring :as ring]
@@ -36,19 +42,34 @@
   [message]
   (ring/text-response 403 message))
 
-(def localhost-only
+(defn known-names
   "An interceptor that refuses a request whose Host header names anything
-  but this machine, so that a web page can't reach the server by DNS
-  rebinding."
+  but this machine or one of the `names`, so that a web page can't reach
+  the server by DNS rebinding."
+  [names]
   (interceptor/interceptor
-   {:name  ::localhost-only
+   {:name  ::known-names
     :enter (fn [{:keys [request] :as context}]
-             (if (ring/addressed-to? request #{})
+             (if (ring/addressed-to? request names)
                context
                (let [host    (ring/host-name (get-in request [:headers "host"]))
                      message (str "The server doesn't answer to the name "
                                   host ".")]
                  (assoc context :response (refused message)))))}))
+
+;; Tailscale Serve removes a Tailscale-Funnel-Request that a client sends,
+;; and sets it on the requests that Funnel brings
+;; https://tailscale.com/kb/1312/serve
+(def no-funnel
+  "An interceptor that refuses what Tailscale Funnel brings from the public
+  internet, since the server checks no credentials."
+  (interceptor/interceptor
+   {:name  ::no-funnel
+    :enter (fn [{:keys [request] :as context}]
+             (if (get-in request [:headers "tailscale-funnel-request"])
+               (let [message "The server doesn't answer the public internet."]
+                 (assoc context :response (refused message)))
+               context))}))
 
 ;; Fetch Metadata Request Headers, W3C Working Draft of 2021-03-29
 (def same-origin-writes
@@ -67,15 +88,23 @@
 
 (def folders
   "An interceptor that rewrites a path that ends in a slash to its
-  folder's index.html, so that the content type comes from the file name."
+  folder's index.html, so that the content type comes from the file name.
+  The sync folder goes to the route of /dav instead, since the router
+  doesn't match a trailing slash."
   (interceptor/interceptor
    {:name  ::folders
     :enter (fn [context]
              (update context :request
                      (fn [{:keys [uri] :as request}]
-                       (if (str/ends-with? uri "/")
+                       (cond
+                         (= "/dav/" uri)
+                         (assoc request :uri "/dav" :path-info "/dav")
+
+                         (str/ends-with? uri "/")
                          (let [index (str uri "index.html")]
                            (assoc request :uri index :path-info index))
+
+                         :else
                          request))))}))
 
 ;; The rules of connect-history-api-fallback, which webpack's dev server
@@ -294,9 +323,11 @@
 (defn server-info
   "The handler of what the server offers the app, as transit: whether it
   has the credentials `podcastindex` to sign requests to the Podcast
-  Index, as :podcastindex?."
-  [podcastindex]
-  (let [body (transit-json {:podcastindex? (some? podcastindex)})]
+  Index, as :podcastindex?, and whether it keeps a sync folder in
+  `sync-dir`, as :sync?."
+  [podcastindex sync-dir]
+  (let [body (transit-json {:podcastindex? (some? podcastindex)
+                            :sync?         (some? sync-dir)})]
     (fn [_]
       {:status  200
        :headers {"Content-Type" "application/transit+json"}
@@ -305,11 +336,14 @@
 (defn routes
   "The routes of the proxy, the thumbnails of artwork and /api/server,
   with the Podcast Index credentials `podcastindex`, or nil, and the
-  thumbnails kept in `artwork-dir`. The proxy holds up to four bodies of
-  32 MB at once, and the thumbnails' handler four artworks of up to 20 MB,
-  of which it decodes two, each into some 20 MB more. That's about 250 MB
-  in all, so they fit in a heap of 320 MB."
-  [podcastindex artwork-dir]
+  thumbnails kept in `artwork-dir`. With a `sync-dir`, there are the routes
+  of /dav/ too, which serve that folder's documents over WebDAV.
+
+  The proxy holds up to four bodies of 32 MB at once, and the thumbnails'
+  handler four artworks of up to 20 MB, of which it decodes two, each into
+  some 20 MB more. That's about 250 MB in all, so they fit in a heap of
+  320 MB."
+  [podcastindex artwork-dir sync-dir]
   (let [send       (if podcastindex
                      (podcastindex/sender podcastindex {:send client/send!})
                      client/send!)
@@ -319,22 +353,31 @@
                               (timing/timed "upstream" #(fetch request))))
         ;; no at-most, which would hold up the cached thumbnails too, since
         ;; the handler limits its own jobs
-        thumbnails (artwork/handler {:cache-dir artwork-dir})]
-    #{["/proxy" :any proxy :route-name ::proxy]
-      ["/artwork" :any thumbnails :route-name ::artwork]
-      ["/api/server" :get (server-info podcastindex) :route-name ::server-info]}))
+        thumbnails (artwork/handler {:cache-dir artwork-dir})
+        dav        (some-> sync-dir folder/store (webdav-server/handler "/dav/"))]
+    (cond-> #{["/proxy" :any proxy :route-name ::proxy]
+              ["/artwork" :any thumbnails :route-name ::artwork]
+              ["/api/server" :get (server-info podcastindex sync-dir)
+               :route-name ::server-info]}
+      dav (conj ["/dav" :any dav :route-name ::sync-folder]
+                ["/dav/*path" :any dav :route-name ::sync-document]))))
 
 (defn connector
   "A Jetty connector of the server with the `settings` below, not yet
   started.
 
   - :port, on localhost
+  - :names, the names that it answers to besides localhost, e.g. the
+    machine's name on a tailnet
   - :client-dir, the folder of the app's files
   - :release?, whether they're a release build, which needs no eval
   - :podcastindex, the credentials of the Podcast Index, or nil
   - :artwork-dir, the folder of the thumbnails of artwork, or nil to keep
-    none"
-  [{:keys [port client-dir release? podcastindex artwork-dir] :as settings}]
+    none
+  - :sync-dir, the folder of the documents that the listener's devices
+    sync through, or nil to offer no sync"
+  [{:keys [port names client-dir release? podcastindex artwork-dir sync-dir]
+    :as   settings}]
   (let [policy {:object-src "'none'"
                 :script-src (if release? "'self'" "'self' 'unsafe-eval'")}]
     (-> (conn/default-connector-map "localhost" port)
@@ -346,11 +389,12 @@
            (secure-headers/secure-headers
             {:content-security-policy-settings policy
              :hsts-settings                    nil})
-           localhost-only
+           (known-names names)
+           no-funnel
            same-origin-writes
            (index-fallback client-dir)
            folders])
-        (conn/with-routes (routes podcastindex artwork-dir)
+        (conn/with-routes (routes podcastindex artwork-dir sync-dir)
                           (client-routes client-dir))
         (jetty/create-connector nil))))
 
@@ -362,16 +406,20 @@
   "Start the server with the `opts` below, unless it's running.
 
   - :port, 8400 by default
+  - :names, the names that it answers to besides localhost, none by
+    default
   - :client-dir, the folder of the app's files, public/ by default
   - :release?, whether they're a release build, false by default
   - :secrets, an EDN file with the Podcast Index's credentials under
     :podcastindex, by default the file that PODCAST_APP_SECRETS names, if
     any
   - :artwork-dir, the folder of the thumbnails of artwork, .cache/artwork
-    by default"
+    by default
+  - :sync-dir, the folder of the documents that the listener's devices
+    sync through, none by default"
   ([]
    (start! {}))
-  ([{:keys [port client-dir release? secrets artwork-dir]
+  ([{:keys [port names client-dir release? secrets artwork-dir sync-dir]
      :or   {port        8400
             client-dir  "public"
             secrets     (System/getenv "PODCAST_APP_SECRETS")
@@ -379,17 +427,22 @@
    (when-not @server
      (let [podcastindex (podcastindex-credentials secrets)]
        (reset! server (conn/start! (connector {:port         port
+                                               :names        names
                                                :client-dir   client-dir
                                                :release?     release?
                                                :podcastindex podcastindex
-                                               :artwork-dir  artwork-dir})))
+                                               :artwork-dir  artwork-dir
+                                               :sync-dir     sync-dir})))
        (tel/log! {:level :info :id :server/started
                   :data  {:port          port
+                          :names         names
                           :release?      (boolean release?)
-                          :podcastindex? (some? podcastindex)}}
+                          :podcastindex? (some? podcastindex)
+                          :sync?         (some? sync-dir)}}
                  (str "The app is on http://localhost:" port "/"
                       (when release? ", as a release build")
-                      (when podcastindex ", with the Podcast Index")))))
+                      (when podcastindex ", with the Podcast Index")
+                      (when sync-dir ", with a sync folder")))))
    @server))
 
 (defn stop!
@@ -399,7 +452,45 @@
     (conn/stop! connector)
     (reset! server nil)))
 
+(defn settings
+  "The options that start! takes for a listener's own server, read from
+  `env`, a map of the environment's variables. The server serves a release
+  of the app from target/release and keeps a sync folder in .cache/sync.
+
+  ELEKTROLYT_NAMES lists the names that the server answers to besides
+  localhost, separated by commas, e.g. the machine's name on a tailnet.
+  ELEKTROLYT_PORT is its port, 8400 without it."
+  [env]
+  (let [given #(some-> (get env %) str/trim not-empty)
+        port  (given "ELEKTROLYT_PORT")]
+    (when (and port (not (re-matches #"\d{1,5}" port)))
+      (throw (ex-info "ELEKTROLYT_PORT is not a port number" {:port port})))
+    (cond-> {:client-dir "target/release"
+             :release?   true
+             :sync-dir   ".cache/sync"
+             :names      (into #{}
+                               (comp (map str/trim) (remove str/blank?))
+                               (some-> (given "ELEKTROLYT_NAMES") (str/split #",")))}
+      port (assoc :port (parse-long port)))))
+
+(defn -main
+  "Start the server from the command line with the settings that the
+  environment gives, e.g. on a home server:
+
+      clojure -M:server -m dk.simongray.elektrolyt.server
+
+  It needs a release of the app, which user/release! builds."
+  [& _]
+  (let [{:keys [client-dir] :as opts} (settings (System/getenv))]
+    (when-not (.isFile (io/file client-dir "index.html"))
+      (binding [*out* *err*]
+        (println (str "There's no release of the app in " client-dir "/. "
+                      "Build one with: clojure -M:cljs clj-run user/release!")))
+      (System/exit 1))
+    (start! opts)))
+
 (comment
   (start!)
   (stop!)
+  (settings {"ELEKTROLYT_NAMES" "pi.example.ts.net"})
   #_.)
