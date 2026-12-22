@@ -1,0 +1,13 @@
+# what the image builds for itself, and what it has no use for
+.git
+.cache
+.cpcache
+.shadow-cljs
+.clj-kondo
+.claude
+node_modules
+target
+public/js
+dev-resources
+doc
+test

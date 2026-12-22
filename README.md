@@ -99,6 +99,23 @@ something in front that only your own network reaches. Set
   tailscale serve --bg --https=8443 http://127.0.0.1:8400
   ```
 
+On a machine that runs its services in Docker, build the server and a
+release of the app into an image instead, which takes neither Java nor
+Node on the machine:
+
+```bash
+docker build -t elektrolyt .
+```
+
+In the image, the server listens on every address of its container, at
+port 8400, so publish that port to your own network at most, or to none
+where a proxy in another container reaches it. A folder mounted at
+`/app/.cache` keeps the sync folder and the thumbnails:
+
+```bash
+docker run -d -e ELEKTROLYT_NAMES=elektrolyt.pi -v ~/elektrolyt:/app/.cache elektrolyt
+```
+
 Each browser that opens the app is one of your devices. They sync your
 subscriptions, queue, inbox, play progress and most settings through a
 folder on the server, `.cache/sync`: when the app starts, when you come

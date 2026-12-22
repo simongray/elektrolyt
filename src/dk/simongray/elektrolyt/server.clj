@@ -4,11 +4,12 @@
   With a folder for them, it also keeps the documents that the listener's
   devices sync through, at /dav/.
 
-  It listens on localhost alone, since it checks no credentials and the
-  proxy fetches any public URL. A private network can reach it through a
-  proxy in front, e.g. Tailscale Serve, under a name that the server is
-  told to answer to. With the Podcast Index's credentials, the proxy signs
-  the requests to it, so that the secret stays on the server."
+  It listens on localhost alone unless it's told otherwise, since it
+  checks no credentials and the proxy fetches any public URL. A private
+  network can reach it through a proxy in front, e.g. Tailscale Serve,
+  under a name that the server is told to answer to. With the Podcast
+  Index's credentials, the proxy signs the requests to it, so that the
+  secret stays on the server."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -366,7 +367,7 @@
   "A Jetty connector of the server with the `settings` below, not yet
   started.
 
-  - :port, on localhost
+  - :port, and the :host to listen on, localhost without one
   - :names, the names that it answers to besides localhost, e.g. the
     machine's name on a tailnet
   - :client-dir, the folder of the app's files
@@ -376,11 +377,11 @@
     none
   - :sync-dir, the folder of the documents that the listener's devices
     sync through, or nil to offer no sync"
-  [{:keys [port names client-dir release? podcastindex artwork-dir sync-dir]
+  [{:keys [host port names client-dir release? podcastindex artwork-dir sync-dir]
     :as   settings}]
   (let [policy {:object-src "'none'"
                 :script-src (if release? "'self'" "'self' 'unsafe-eval'")}]
-    (-> (conn/default-connector-map "localhost" port)
+    (-> (conn/default-connector-map (or host "localhost") port)
         (conn/with-interceptors
           [interceptors/not-found
            ;; scripts from this server only, with eval for shadow-cljs's
@@ -406,6 +407,9 @@
   "Start the server with the `opts` below, unless it's running.
 
   - :port, 8400 by default
+  - :host, the address to listen on, localhost by default. Give another
+    only where your own network alone reaches it, e.g. in a container
+    whose port isn't published, since the server has no login
   - :names, the names that it answers to besides localhost, none by
     default
   - :client-dir, the folder of the app's files, public/ by default
@@ -419,14 +423,15 @@
     sync through, none by default"
   ([]
    (start! {}))
-  ([{:keys [port names client-dir release? secrets artwork-dir sync-dir]
+  ([{:keys [host port names client-dir release? secrets artwork-dir sync-dir]
      :or   {port        8400
             client-dir  "public"
             secrets     (System/getenv "PODCAST_APP_SECRETS")
             artwork-dir ".cache/artwork"}}]
    (when-not @server
      (let [podcastindex (podcastindex-credentials secrets)]
-       (reset! server (conn/start! (connector {:port         port
+       (reset! server (conn/start! (connector {:host         host
+                                               :port         port
                                                :names        names
                                                :client-dir   client-dir
                                                :release?     release?
@@ -459,9 +464,11 @@
 
   ELEKTROLYT_NAMES lists the names that the server answers to besides
   localhost, separated by commas, e.g. the machine's name on a tailnet.
-  ELEKTROLYT_PORT is its port, 8400 without it."
+  ELEKTROLYT_PORT is its port, 8400 without it, and ELEKTROLYT_HOST the
+  address that it listens on, localhost without it."
   [env]
   (let [given #(some-> (get env %) str/trim not-empty)
+        host  (given "ELEKTROLYT_HOST")
         port  (given "ELEKTROLYT_PORT")]
     (when (and port (not (re-matches #"\d{1,5}" port)))
       (throw (ex-info "ELEKTROLYT_PORT is not a port number" {:port port})))
@@ -471,6 +478,7 @@
              :names      (into #{}
                                (comp (map str/trim) (remove str/blank?))
                                (some-> (given "ELEKTROLYT_NAMES") (str/split #",")))}
+      host (assoc :host host)
       port (assoc :port (parse-long port)))))
 
 (defn -main

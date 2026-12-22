@@ -278,11 +278,12 @@
   (testing "a listener's own server has a release of the app and a sync folder"
     (is (= {:client-dir "target/release" :release? true :sync-dir ".cache/sync" :names #{}}
            (server/settings {}))))
-  (testing "with the names and the port that the environment gives"
-    (is (= {:names #{"pi.example.ts.net" "other"} :port 8401}
+  (testing "with the names, the port and the address that the environment gives"
+    (is (= {:names #{"pi.example.ts.net" "other"} :port 8401 :host "0.0.0.0"}
            (select-keys (server/settings {"ELEKTROLYT_NAMES" " pi.example.ts.net, ,other"
-                                          "ELEKTROLYT_PORT"  "8401"})
-                        [:names :port]))))
+                                          "ELEKTROLYT_PORT"  "8401"
+                                          "ELEKTROLYT_HOST"  "0.0.0.0"})
+                        [:names :port :host]))))
   (testing "a blank variable counts as none"
     (is (= (server/settings {})
            (server/settings {"ELEKTROLYT_NAMES" " " "ELEKTROLYT_PORT" ""}))))
