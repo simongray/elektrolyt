@@ -10,11 +10,6 @@ import { test, expect, announcement, episodePath, episodes, navLink, openQueue, 
 
 const [first] = episodes;
 
-/** The address of the server with this browser's sync folder. */
-function syncServer(testInfo) {
-  return `http://localhost:${JSON.parse(process.env.E2E_SYNC_PORTS)[testInfo.project.name]}`;
-}
-
 /** Delete the documents of the sync folder at the `origin`, e.g. those of an earlier try of the test. */
 async function emptySyncFolder(request, origin) {
   const listing = await request.fetch(`${origin}/dav/`, { method: 'PROPFIND', headers: { Depth: '1' } });
@@ -29,7 +24,7 @@ function position(page) {
 
 test('a second device takes up what the first subscribed to, queued and played', async ({ page, browser, show, request }, testInfo) => {
   test.setTimeout(120_000);
-  const origin = syncServer(testInfo);
+  const origin = `http://localhost:${JSON.parse(process.env.E2E_SYNC_PORTS)[testInfo.project.name]}`;
   await emptySyncFolder(request, origin);
 
   // the first device subscribes to the show and queues an episode

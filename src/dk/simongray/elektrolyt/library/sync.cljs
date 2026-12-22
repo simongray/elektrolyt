@@ -2,11 +2,10 @@
   "Syncing the listener's library with their other devices through the
   sync folder that the app's server keeps at /dav/, when it keeps one.
 
-  Each browser is a device. It writes its whole profile to the folder as
-  one document, and reads the documents of the other devices. A sync runs
-  as the app starts, when the page is shown again and a few seconds after
-  a change. Nothing syncs while an episode plays, since its position
-  changes every few seconds, so the sync waits for the pause.
+  Each browser is a device. A sync runs as the app starts, when the page
+  is shown again and a few seconds after a change. Nothing syncs while an
+  episode plays, since its position changes every few seconds, so the sync
+  waits for the pause.
 
   The feeds don't sync. A show that another device subscribed to arrives
   without its feed, which the refresh after the sync fetches."
@@ -89,31 +88,20 @@
 ;; https://github.com/simongray/podcast-clj/blob/master/doc/building-an-app.md#sync-the-listeners-of-a-website
 (defn sync!
   "A promise of syncing the library in `store` with the listener's other
-  devices, or of this tab's sync under way, or nil while it can't sync.
-
-  The sync starts from the library that the browser has stored, once this
-  tab has read what the other tabs wrote and written its own changes. What
-  it gives is merged into the library as one more change. A refresh
-  follows, which fetches the feeds of the shows that came with it."
+  devices, or of this tab's sync under way, or nil while it can't sync."
   [store]
   (when (ready? @store)
     (or @running
         (reset! running
                 (-> (app-library/caught-up! store)
-                    (.catch (constantly nil))
                     (.then #(app-library/save! store))
                     (.then #(library/sync! (:library @app-library/known) (backends)))
                     (.then (fn [synced]
                              (finished! store synced)
                              (schedule! store)
                              (refresh/refresh-if-due! store)))
-                    ;; the library counts no failure for an exception, so
-                    ;; the next try waits five minutes rather than start
-                    ;; at once
-                    (.catch (fn [e]
-                              (tel/log! {:level :error :id :library/sync-failed :error e}
-                                        "The library didn't sync")
-                              (runtime/later! ::next 300000 #(sync-if-due! store))))
+                    (.catch #(tel/log! {:level :error :id :library/sync-failed :error %}
+                                       "The library didn't sync"))
                     (.finally #(reset! running nil)))))))
 
 (defn sync-if-due!

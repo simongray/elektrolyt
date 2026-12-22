@@ -748,8 +748,8 @@
   another device. A player that plays stays as it is, in this tab or in
   another."
   [store]
-  (let [{:keys [library player] :as state} @store
-        id                                 (some-> library :profile queue/current)]
+  (let [{:keys [player] :as state} @store
+        [id]                       (left-off state)]
     (when (and id (not (playing-element)) (not (player/elsewhere player)))
       (cue! store id (:position (player/playback state id)) nil))))
 
