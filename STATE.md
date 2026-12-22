@@ -23,7 +23,7 @@ as long as the tab.
 
 | Key | What it holds | Writers | Readers | Cleared |
 |---|---|---|---|---|
-| `:library` | The listener's library: the profile, the feeds and the search index, which is read after the rest, with this tab's operations that wait applied to it | `library` (`open!`, `load-index!`, `change!`, `written!`, `caught-up!`) | most views, `player.audio`, `library.picks`, `library.refresh` | Replaced when another tab writes, or the page is shown again |
+| `:library` | The listener's library: the profile, the feeds and the search index, which is read after the rest, with this tab's operations that wait applied to it | `library` (`open!`, `load-index!`, `change!`, `written!`, `caught-up!`) | most views, `player.audio`, `library.picks`, `library.refresh`, `library.sync` | Replaced when another tab writes, or the page is shown again |
 | `:player` | This tab's player: the episode, the element's media state, the volume, a seek, a wait for data, and what another tab plays | `player.audio` | `player`, the views | Overwritten |
 | `:episodes` | What an episode's files say, by id: chapters, duration, transcript, and when their read began | `player.audio`, `show.feeds` | `player`, `episode.ui` | At a change of page, but for the episode that plays and the 20 whose reads began last (`episode/kept-count`) |
 | `:feeds` | The feeds of shows outside the library, by URL, with their validators and whether this visit checked them, and the library's copy of the feed of a show that the listener unsubscribes from | `show.feeds` and `show.subscription`, through `show` | `show/source` | Clear cache, and at each new page all but the page's own, those in use and the five whole feeds fetched last (`show/forgotten`) |
@@ -36,7 +36,7 @@ as long as the tab.
 | `:colors` | The colours of artwork, by URL | `ui.artwork.colors` | `ui.colors`, the views | Clear cache |
 | `:refresh-status` | The refresh under way, and what the last one found, or when it failed or found another tab refreshing, which holds back the next | `library.refresh` | `library.refresh`, `library.ui` | Overwritten |
 | `:route` | The page | `ui.routes`, at each navigation | `ui`, `show`, `ui.colors` | Overwritten |
-| `:server` | What the app's server offers | `elektrolyt`, once | `search`, `library.settings.ui` | Never |
+| `:server` | What the app's server offers | `elektrolyt`, once | `search`, `library.settings.ui`, `library.sync` | Never |
 | `:announcement`, `:announcements` | The last status message for a screen reader, and how many there were, which makes each a new element so that a repeat is heard too | `library.changes`, `show`, `show.feeds`, `library.refresh`, `show.subscription`, `library.saves`, `library.settings`, `library.opml`, through `ui.announcement/announced` but for `show`'s count of episodes | `ui` | Overwritten |
 | `:queue-undo`, `:inbox-undo`, `:played-undo` | The last change of the queue, the inbox or the played marks that can be undone, which undoes only what's still as it left it | `library.changes`, through `library.queue`, `library.inbox` and `library.played` | `library.queue`, `library.inbox`, `library.played`, the views, which offer it while there's something to put back | This tab's next change |
 | `:subscribing`, `:unsubscribing`, `:subscribe-errors` | The subscriptions under way, the unsubscriptions until the library lets the show go, a frame later, and the subscriptions that failed, by URL | `show.subscription` | `ui.subscription` | Per URL, once it's done |
@@ -56,7 +56,8 @@ In the tab, outside the store
 | `library/known` | The library that this tab last read or wrote, and its version | `library` | `library`, `library.refresh` | Until the next read or write |
 | `library/waiting` | The operations that this tab applied and hasn't written | `library` (`change!`, `written!`) | `library` | Until they're written |
 | `library/turns` | The chain of this tab's reads and writes, so that they take turns | `library` | `library` | The tab |
-| `runtime/timers` | The timers that wait, by name: the next refresh, a save tried again, a prefetch, a wait for data, the read of the files of an episode that was loaded but doesn't play, and the clock of a player elsewhere | `library.refresh`, `library`, `show.feeds`, `player.audio`, through `runtime` | `runtime` | Until each fires or is cancelled |
+| `library.sync/running` | The promise of this tab's sync under way, which a sync asked for meanwhile joins | `library.sync` | `library.sync` | Until the sync ends |
+| `runtime/timers` | The timers that wait, by name: the next refresh, the next sync, a save tried again, a prefetch, a wait for data, the read of the files of an episode that was loaded but doesn't play, and the clock of a player elsewhere | `library.refresh`, `library.sync`, `library`, `show.feeds`, `player.audio`, through `runtime` | `runtime` | Until each fires or is cancelled |
 | `runtime/channels` | The BroadcastChannels, each opened at its first use | `runtime` | `runtime` | The tab |
 | `runtime/detach` | What stops following the player's audio element and clears the lock screen's buttons | `runtime/attach-player!` | `runtime/detach-player!` | While the element is mounted |
 | `runtime/scroll-positions` | Where the main content was scrolled to as each history entry was left, by the entry's key, for Back and Forward | `runtime/keep-scroll-positions!` | `runtime/scroll-position`, for `ui.routes/navigated` | The tab |
@@ -108,6 +109,7 @@ Between the tabs and the worker
 | The player's channel | The playing tab's media state, a new tab's question, and commands for the playing tab | `player.audio` | `player.audio` |
 | The play lock, a Web Lock | Which tab's element plays; a tab that plays takes it from the others | play-nice's `tabs/attach!`, through `runtime/attach-player!` | play-nice, which pauses the element that lost it |
 | The refresh lock, a Web Lock | That a worker refreshes, so one does at a time | `worker.fetching`, in the worker | `worker.fetching`, which answers that it's busy |
+| The sync lock, a Web Lock | That a tab syncs, so one does at a time | like-minded's `sync!`, through `library.sync` | like-minded, whose sync does nothing meanwhile |
 | The worker's messages | What a refresh, a fetch or a subscription's search documents ask for, and what they found, in EDN, with a feed, its documents or what a refresh found beside it in the library's codec | `worker.fetching` | `worker.fetching` |
 
 
@@ -120,9 +122,17 @@ In the page
 | The Media Session | The episode on the lock screen, and its buttons while the player's element is mounted | `runtime/lock-screen!`, from `player.audio` | The platform |
 | `<html>`'s `data-theme` and `data-contrast`, the `theme-color` and the title | The look of the page | `ui.document`, at each render | CSS, the browser |
 | The history | The page's URL; `ui.document/canonicalize!` changes it without a navigation, so `:route` keeps the URL that the link gave | `ui.routes`, `ui.document` | `runtime/follow-history!` |
-| The listeners | The page shown, hidden or restored, the end of a transition, a navigation, a tap on a link before the router starts, the channels' messages and the store's changes | `runtime`, for `elektrolyt`, `library`, `player.audio` and `library.opml` | — |
+| The listeners | The page shown, hidden or restored, the end of a transition, a navigation, a tap on a link before the router starts, the channels' messages and the store's changes | `runtime`, for `elektrolyt`, `library`, `library.sync`, `player.audio` and `library.opml` | — |
 | The beforeunload listener | That the browser asks before the page goes, while its changes aren't saved | `runtime/warn-before-leaving!`, from `library` | The browser |
 | The listeners of the logs | The errors and the rejected promises that nothing else caught, in the page and in the worker | `runtime.log` | Telemere |
+
+
+On the server
+-------------
+
+| Place | What it holds | Writers | Readers | Cleared |
+|---|---|---|---|---|
+| The sync folder, at `/dav/` | A document per device with its whole profile, where the server keeps the folder | Each device, with podcast-clj's `library/sync!`, through `library.sync` | The listener's other devices, in the same way | Never by the app |
 
 
 Facts in two places
@@ -131,6 +141,9 @@ Facts in two places
 - **The library** is in `:library`, in `library/known` and in IndexedDB.
   `:library` is `known` with the operations that wait, and IndexedDB is
   what every tab writes to.
+- **The profile** is in the library of each device and, as that device's
+  document, in the server's sync folder. A sync merges the documents of
+  the other devices into the profile, so no copy replaces another.
 - **The playback position** is in the element, in `:player`, in the
   profile of `:library`, and in IndexedDB, since the element alone knows
   where it is, and the library is told at moments.

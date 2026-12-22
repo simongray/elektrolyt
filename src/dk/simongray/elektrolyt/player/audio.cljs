@@ -731,6 +731,28 @@
                  (when (and el t (.-paused el))
                    (media/seek! el t)))))))
 
+(defn left-off
+  "The episode at the front of the queue in `state` with its entry in the
+  profile, e.g. to tell whether a sync changed where the player would go
+  on."
+  [{:keys [library] :as state}]
+  (when-let [p (:profile library)]
+    (let [id (queue/current p)]
+      [id (some->> id (profile/episode-entry p))])))
+
+;; A paused element doesn't report a seek (player/report?), so the move
+;; isn't taken for the listener's own
+(defn pick-up!
+  "Load the episode at the front of the queue into the player in `store`,
+  where the listener left it, e.g. once a sync brings what they played on
+  another device. A player that plays stays as it is, in this tab or in
+  another."
+  [store]
+  (let [{:keys [library player] :as state} @store
+        id                                 (some-> library :profile queue/current)]
+    (when (and id (not (playing-element)) (not (player/elsewhere player)))
+      (cue! store id (:position (player/playback state id)) nil))))
+
 (defn listen!
   "Handle the other tabs' messages in the player in `store`, and ask the
   playing tab, if any, for its media state, also after the back/forward

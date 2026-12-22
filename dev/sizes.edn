@@ -1,8 +1,9 @@
 ;; Each module of the release build at most, in bytes before and after gzip:
 ;; the sizes of 2026-10-26 plus 5%, after the worker's namespaces left out
-;; the page's, and main's of 2026-11-06 plus 5%, after the show's settings
-;; and the shared rows. Raise a budget only for a dependency or a round of
+;; the page's, and main's of 2026-12-22 plus 5%, after the sync with the
+;; listener's other devices, which brought like-minded's sync and its
+;; WebDAV store. Raise a budget only for a dependency or a round of
 ;; features that's added on purpose, with (sizes/budgets (sizes/report!)).
-{:main   {:js 794834 :gzip 211002}
+{:main   {:js 849176 :gzip 225895}
  :shared {:js 1314462 :gzip 358102}
  :worker {:js 116338 :gzip 39767}}

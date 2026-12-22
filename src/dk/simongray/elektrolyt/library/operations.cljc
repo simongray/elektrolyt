@@ -74,6 +74,10 @@
          ;; what the worker found, applied at the time of its refresh
          :library/refreshed   (let [[found] args]
                                 (library/refreshed library found (dissoc opts :at)))
+         ;; what a sync with the other devices gave, merged in, so that
+         ;; nothing that the listener did during the sync is lost
+         :library/synced      (let [[synced] args]
+                                (library/merge library synced))
          :player/step         (let [[event] args]
                                 (library/step library event (assoc opts :at at))))))))
 

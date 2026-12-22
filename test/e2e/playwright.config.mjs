@@ -5,7 +5,10 @@
 //
 //     npm run e2e
 
+import { mkdtempSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
 
@@ -26,12 +29,22 @@ process.env.E2E_PORT ||= String(await freePort());
 
 const port = process.env.E2E_PORT;
 
+// The server above keeps no sync folder, so that the devices of two tests
+// never sync with each other. sync.spec.mjs opens a server that does, one
+// for each browser, since the two run the test at once.
+process.env.E2E_SYNC_PORTS ||= JSON.stringify({ firefox: await freePort(), chrome: await freePort() });
+process.env.E2E_SYNC_DIR ||= mkdtempSync(join(tmpdir(), 'elektrolyt-sync-'));
+
 // without the secrets of the Podcast Index, which no test searches
 const release = process.env.E2E_RELEASE
   ? ' :client-dir \\"target/release\\" :release? true'
   : '';
+const syncing = Object.values(JSON.parse(process.env.E2E_SYNC_PORTS)).map(syncPort =>
+  ' (io.pedestal.connector/start! (dk.simongray.elektrolyt.server/connector'
+  + ` {:port ${syncPort}${release || ' :client-dir \\"public\\"'}`
+  + ` :sync-dir \\"${process.env.E2E_SYNC_DIR}/${syncPort}\\"}))`).join('');
 const start = '((requiring-resolve \'dk.simongray.elektrolyt.server/start!)'
-  + ` {:port ${port} :secrets nil${release}})`;
+  + ` {:port ${port} :secrets nil${release}})${syncing}`;
 
 // the libraries from the checkouts beside this one, like the watch's,
 // unless E2E_ALIASES names other aliases, e.g. ':server' on GitHub

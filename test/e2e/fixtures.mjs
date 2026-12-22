@@ -247,6 +247,24 @@ function answer(route, file) {
   });
 }
 
+/**
+ * Answer the requests of the `context` for the files of the `show`: its
+ * feed through the app's proxy, its audio and its artwork. The test's own
+ * context has them already, and a context that a test makes needs them,
+ * e.g. as another device.
+ */
+export async function serve(context, show) {
+  await context.route(url => url.pathname === '/proxy', async route => {
+    const url = new URL(route.request().url()).searchParams.get('url');
+    if (url === feedUrl) await show.held;
+    await answer(route, show.file(url));
+  });
+  await context.route('https://media.example/**', route =>
+    answer(route, show.file(route.request().url())));
+  await context.route('https://art.example/**', route =>
+    answer(route, show.file(route.request().url())));
+}
+
 /** Whether the `browser` makes a context within five seconds. One that works takes milliseconds. */
 async function responds(browser) {
   let timer;
@@ -292,15 +310,7 @@ export const test = base.extend({
 
   show: [async ({ context }, use) => {
     const show = new Show();
-    await context.route(url => url.pathname === '/proxy', async route => {
-      const url = new URL(route.request().url()).searchParams.get('url');
-      if (url === feedUrl) await show.held;
-      await answer(route, show.file(url));
-    });
-    await context.route('https://media.example/**', route =>
-      answer(route, show.file(route.request().url())));
-    await context.route('https://art.example/**', route =>
-      answer(route, show.file(route.request().url())));
+    await serve(context, show);
     await use(show);
   }, { auto: true }],
 
