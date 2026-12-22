@@ -65,34 +65,39 @@ On a home server
 ----------------
 
 One way to use the app on your phone too is to run its server on a machine
-that's always on and that [Tailscale](https://tailscale.com) connects to
-your devices, e.g. a Raspberry Pi. The machine needs Java, the Clojure CLI
-and a release of the app in `target/release`. Build the release there,
-which takes Node too, or copy the folder from the machine that you develop
-on:
+that's always on and that your devices reach over a private network, e.g.
+a Raspberry Pi on a tailnet. The machine needs Java, the Clojure CLI and a
+release of the app in `target/release`. Build the release there, which
+takes Node too, or copy the folder from the machine that you develop on:
 
 ```bash
 clojure -M:cljs clj-run user/release!
 ```
 
-Start the server with the machine's name on your tailnet:
+Start the server with the name that your devices open it under:
 
 ```bash
-ELEKTROLYT_NAMES=pi.example.ts.net clojure -M:server -m dk.simongray.elektrolyt.server
+ELEKTROLYT_NAMES=elektrolyt.pi clojure -M:server -m dk.simongray.elektrolyt.server
 ```
 
-Then let Tailscale serve it over HTTPS, on a port that nothing else on the
-machine uses:
+The server listens on localhost alone and has no login, so it needs
+something in front that only your own network reaches. Set
+`ELEKTROLYT_PORT` for a port other than 8400.
 
-```bash
-tailscale serve --bg --https=8443 http://127.0.0.1:8400
-```
+- **A reverse proxy** that you already run there can serve it under a name
+  of your own, e.g. http://elektrolyt.pi. Over plain HTTP, a browser
+  leaves out what it keeps for secure pages. The app and its sync still
+  work, but nothing is cached, e.g. a search or a show outside the
+  library, and a second tab that plays doesn't pause the first.
+- **Tailscale Serve** serves it over HTTPS under the machine's name on
+  your tailnet, e.g. at https://pi.example.ts.net:8443/, so name that in
+  `ELEKTROLYT_NAMES`. This needs HTTPS certificates switched on for the
+  tailnet. The server refuses what Tailscale Funnel brings from the public
+  internet.
 
-The app is then at https://pi.example.ts.net:8443/ for the devices of your
-tailnet, which needs HTTPS certificates switched on for it. The server
-still listens on localhost alone and has no login, so it refuses what
-Tailscale Funnel brings from the public internet. Set `ELEKTROLYT_PORT`
-for a port other than 8400.
+  ```bash
+  tailscale serve --bg --https=8443 http://127.0.0.1:8400
+  ```
 
 Each browser that opens the app is one of your devices. They sync your
 subscriptions, queue, inbox, play progress and most settings through a
