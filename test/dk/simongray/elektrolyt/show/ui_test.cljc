@@ -1,5 +1,6 @@
 (ns dk.simongray.elektrolyt.show.ui-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
             [dk.simongray.podcast.app.library :as library]
             [dk.simongray.podcast.profile :as profile]
             [dk.simongray.elektrolyt.library.inbox-test :as inbox-test]
@@ -110,6 +111,18 @@
   (let [src #(:src (second (first (elements :img (show/episode-row {} "/e" % nil {:artwork "https://example.org/show.jpg"})))))]
     (is (= "https://example.org/episode.jpg" (src {:title "One" :artwork "https://example.org/episode.jpg"})))
     (is (= "https://example.org/show.jpg" (src {:title "One"})) "or the show's, where it has none")))
+
+(deftest an-episode-that-waits-for-the-rest-of-its-feed
+  (let [img   #(second (first (elements :img (show/episode-row {} "/e" % nil {}))))
+        row   {:title "One" :artwork "https://example.org/episode.jpg"}
+        there (img row)
+        held  (img (assoc row :waiting? true))]
+    (is (str/starts-with? (:srcset there) "/artwork?"))
+    (is (str/starts-with? (:src held) "data:")
+        "has an img that fetches nothing, so that the feed's request goes first")
+    (is (nil? (:srcset held)))
+    (is (= (select-keys there [:width :height :alt]) (select-keys held [:width :height :alt]))
+        "of the same size, so that the row stays as it is once the artwork comes")))
 
 (deftest an-episode-from-another-feed
   (let [facts #(first (elements :p (show/episode-row {} "/e" % nil {})))]

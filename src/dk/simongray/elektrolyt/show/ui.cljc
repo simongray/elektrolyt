@@ -210,9 +210,11 @@
   `href` when there is one, with its date, length and source. A trailer or
   a bonus says so, since the list puts the trailers first. By its :entry in
   the profile, a started row says what's left of it, and a played one is in
-  a lighter ink and says so."
-  [state href {:keys [type title published duration supplement entry] :as row} lang show]
-  (let [img     (lists-ui/thumbnail state (if (:artwork row) row show))
+  a lighter ink and says so. A row that's :waiting? for the rest of its
+  feed doesn't fetch its artwork yet."
+  [state href {:keys [type title published duration supplement entry waiting?] :as row} lang show]
+  (let [img     (cond-> (lists-ui/thumbnail state (if (:artwork row) row show))
+                  waiting? artwork/held)
         played? (:played? entry)
         facts   [(case type "trailer" "Trailer" "bonus" "Bonus" nil)
                  (some-> published time-ui/date)
@@ -311,7 +313,12 @@
        [:ol.episodes {:role "list"}
         (for [[i row] (map-indexed vector (take (min shown total) rows))]
           [:li {:replicant/key (or (:guid row) i)}
-           (episode-row state (episode-href (or key g) row url) (assoc row :entry (entry-of row)) lang page)])])
+           (episode-row state
+                        (episode-href (or key g) row url)
+                        ;; the whole feed goes ahead of the rows' artwork
+                        (assoc row :entry (entry-of row) :waiting? (= :loading status))
+                        lang
+                        page)])])
      (cond
        (< shown total)
        (more-button shown [[:show/more g total]] "Show more episodes")

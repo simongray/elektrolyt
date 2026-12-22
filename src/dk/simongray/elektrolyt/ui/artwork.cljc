@@ -109,6 +109,29 @@
                    (cond-> (dissoc attrs :under)
                      (:under attrs) (update :style merge (under x))))])))
 
+;; HTTP/1.1 gives a browser about six connections to a server, and each
+;; thumbnail that the server has yet to make holds one for a while. A
+;; page's rows of artwork took them all, so that the request for the
+;; page's own data waited behind them, e.g. for the whole feed of a show,
+;; which a subscription needs.
+;; https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Connection_management_in_HTTP_1.x
+;;
+;; TODO: any other request to the server can still wait behind thumbnails
+;; that it has yet to make, e.g. a sync. Either the page keeps only a few
+;; thumbnails in flight, as it does for colours, or the server goes behind
+;; HTTPS, since HTTP/2 has no such limit.
+(def blank
+  "A transparent image of one pixel, as a data URL, which costs no
+  request."
+  "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==")
+
+(defn held
+  "The `img` of some artwork without the artwork, which the browser then
+  doesn't fetch, for a page that still waits for its own data, or nil
+  without an img. It keeps its size and what's behind it."
+  [img]
+  (some-> img (update 1 #(-> (dissoc % :srcset :sizes) (assoc :src blank)))))
+
 ;; WCAG 2.2, technique H2: an image and the text beside it that link to
 ;; the same page are one link, not two in turn. The title is that link, so
 ;; the artwork's link is for a pointer alone, out of the tab order and

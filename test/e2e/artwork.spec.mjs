@@ -15,6 +15,8 @@ test('a row of 48 pixels takes the server\'s smallest thumbnail of the artwork, 
 
   await page.goto(showPath);
   const row = page.getByRole('main').locator('li img[width="48"]').first();
+  // a row asks for its artwork once the whole feed has arrived
+  await expect(row).toHaveAttribute('srcset', /^\/artwork\?/);
   await expect.poll(() => row.evaluate(img => img.complete)).toBe(true);
 
   const thumbnail = new URL(await row.evaluate(img => img.currentSrc));
@@ -40,6 +42,8 @@ test('a screen of twice the density takes the thumbnail of twice the width', asy
 
   await page.goto(showPath);
   const row = page.getByRole('main').locator('li img[width="48"]').first();
+  // a row asks for its artwork once the whole feed has arrived
+  await expect(row).toHaveAttribute('srcset', /^\/artwork\?/);
   await expect.poll(() => row.evaluate(img => img.complete)).toBe(true);
   expect(new URL(await row.evaluate(img => img.currentSrc)).searchParams.get('w')).toBe('128');
   await context.close();
