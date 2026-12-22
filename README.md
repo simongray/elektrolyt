@@ -86,9 +86,9 @@ something in front that only your own network reaches. Set
 
 - **A reverse proxy** that you already run there can serve it under a name
   of your own, e.g. http://elektrolyt.pi. Over plain HTTP, a browser
-  leaves out what it keeps for secure pages. The app and its sync still
-  work, but nothing is cached, e.g. a search or a show outside the
-  library, and a second tab that plays doesn't pause the first.
+  leaves out what it keeps for secure pages, e.g. Web Locks. The app and
+  its sync still work, but a second tab that plays doesn't pause the
+  first.
 - **Tailscale Serve** serves it over HTTPS under the machine's name on
   your tailnet, e.g. at https://pi.example.ts.net:8443/, so name that in
   `ELEKTROLYT_NAMES`. This needs HTTPS certificates switched on for the

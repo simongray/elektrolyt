@@ -27,8 +27,12 @@
          metosin/reitit-frontend  {:mvn/version "0.11.0"}
          com.taoensso/telemere    {:mvn/version "1.4.0"}
          ;; the caches of searches and shows and the id of the browser, and
-         ;; the cache mode of their requests, which the app requires itself
-         dk.simongray/like-minded {:mvn/version "0.9.2"}
+         ;; the cache mode of their requests, which the app requires itself.
+         ;; like-minded comes from the commit that hashes a cache's keys
+         ;; without SubtleCrypto, so that the caches work over plain HTTP,
+         ;; until its next release.
+         dk.simongray/like-minded {:git/url "https://github.com/simongray/like-minded"
+                                   :git/sha "96fbe2144c638bf0d11f96d60948d87c97fdcacd"}
          dk.simongray/wary-fetch  {:mvn/version "0.16.1"}
          ;; what the app's server tells the page, as transit
          com.cognitect/transit-cljs {:mvn/version "0.8.280"}}
