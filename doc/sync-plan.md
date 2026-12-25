@@ -28,8 +28,8 @@ you want one.
 
 ## Where it stands
 
-Stage 1 is built, and the page treats the server's folder as one of
-several [ways to sync](#ways-to-sync). Three things differ from the plan
+Stages 1 and 2 are built, and the page treats the server's folder as one
+of several [ways to sync](#ways-to-sync). These things differ from the plan
 below:
 
 - **The Sync group has a row for the way.** It's there when this browser
@@ -44,6 +44,16 @@ below:
   that this browser couldn't sync and when, and its Sync now is the way
   to try again, so a Try again beside it would be a second button for the
   same thing.
+- **When a device was last active comes from the profile.** A device
+  stamps what it says of itself each time it merges news, and this browser
+  notes the latest change that it merged from each of the others. So
+  like-minded needed no change.
+- **A browser's name has its browser in it,** e.g. "Firefox on Mac", since
+  two browsers on one machine would otherwise share a name. Retiring a
+  device is called Remove in the group.
+- **The devices are rows of the group, not a list of their own.** With a
+  list between two sets of rows, Chrome drew none of the first set once
+  the list grew, until something else laid the page out.
 
 
 ## Ways to sync
@@ -301,10 +311,6 @@ store of its own in like-minded.
 
 ## Decisions for you
 
-- **The Sync group.** Is Settings the place, as a group of its own, and
-  should the list of devices live there too?
-- **Names.** Should a browser name itself from its platform, or stay
-  nameless until you name it?
 - **One playback.** In stage 5, should Play here pause the other device,
   like it pauses another tab, or may two devices play at once?
 - **Stage 4.** Is a listing every 15 seconds fine, or would you rather put

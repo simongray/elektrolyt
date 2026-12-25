@@ -9,7 +9,8 @@
 
   An operation is applied at the time of the listener's action, as :at,
   so that it stamps the same time however often it's applied."
-  (:require [dk.simongray.podcast.app.library :as library]
+  (:require [dk.simongray.mind-meld :as crdt]
+            [dk.simongray.podcast.app.library :as library]
             [dk.simongray.podcast.profile :as profile]
             [dk.simongray.podcast.profile.opml :as profile.opml]
             [dk.simongray.podcast.profile.queue :as profile.queue]
@@ -78,6 +79,15 @@
          ;; nothing that the listener did during the sync is lost
          :library/synced      (let [[synced] args]
                                 (library/merge library synced))
+         ;; what this browser says of itself to the other devices, e.g.
+         ;; its :name
+         :devices/describe    (changed crdt/identify)
+         :devices/retire      (changed crdt/retire)
+         ;; a browser that left syncs again as a new device, since a
+         ;; retired one can't come back
+         :devices/join        (let [[device description] args]
+                                (library/with-device library device
+                                                     (assoc description :at at)))
          :player/step         (let [[event] args]
                                 (library/step library event (assoc opts :at at))))))))
 

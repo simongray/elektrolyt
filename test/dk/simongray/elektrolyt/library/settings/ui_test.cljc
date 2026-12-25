@@ -1,5 +1,6 @@
 (ns dk.simongray.elektrolyt.library.settings.ui-test
   (:require [clojure.test :refer [deftest is testing]]
+            [dk.simongray.elektrolyt.library.devices-test :as devices-test]
             [dk.simongray.elektrolyt.library.inbox-test :as inbox-test]
             [dk.simongray.elektrolyt.library.settings :as settings]
             [dk.simongray.elektrolyt.library.settings.ui :as settings-ui]
@@ -52,6 +53,27 @@
              (text-of (elements :p.settings-status
                                 (settings-ui/syncing
                                  (assoc state :settings-status {:group :sync :text "Syncing…"})))))))))
+
+(deftest the-devices-of-the-sync-group
+  (let [both  (devices-test/synced devices-test/mac devices-test/phone 3000)
+        state {:library both :server {:sync-folder? true}}
+        ahead (update state :library devices-test/after [:settings/prefer {:skip-back 15}] 4000)
+        left  (update state :library devices-test/after [:devices/retire "mac"] 4000)
+        group settings-ui/syncing
+        hint  #(text-of (by-id (group %) :p "device-phone-hint"))]
+    (is (= "Firefox on Mac" (:value (second (by-id (group state) :input "device-name"))))
+        "this browser's name, for the listener to change")
+    (is (= ["Sync now" "Remove Safari on iPhone"]
+           (map text-of (elements controls/button (group state))))
+        "the others with a button that removes each")
+    (is (= ["Stop syncing"] (map text-of (elements :button (group state))))
+        "and then the button that stops this one")
+    (is (re-find #"^Last active on .+ at .+\. $" (hint state)))
+    (is (re-find #"\. It hasn't caught up with this browser\.$" (hint ahead)))
+    (testing "a browser that has left has the button that syncs it again alone"
+      (is (= ["Sync again"] (map text-of (elements :button (group left)))))
+      (is (empty? (elements controls/button (group left))))
+      (is (empty? (elements :input (group left)))))))
 
 (deftest e-paper-has-the-paper's-choice-alone
   (let [x (settings-ui/appearance {:library inbox-test/lib :paper? true})]

@@ -65,13 +65,13 @@ select {
   pointer-events: none;
 }
 
-input[type="search"] {
+input:is([type="search"], [type="text"]) {
   padding: 0.3em 0.65em;
 }
 
 button,
 select,
-input[type="search"],
+input:is([type="search"], [type="text"]),
 .file-button {
   min-height: var(--control-height);
 }
@@ -2014,9 +2014,9 @@ ol.setting-rows {
 }
 
 /* In a narrow place, a hint has the row's whole width under its title and a
-   switch. A select's label goes above it, as in GOV.UK's forms, rather than
-   above some selects and beside others by its length, and a button goes
-   under its hint, which it would otherwise squeeze.
+   switch. The label of a select or a text field goes above it, as in GOV.UK's
+   forms, rather than above some and beside others by its length, and a button
+   goes under its hint, which it would otherwise squeeze.
    https://design-system.service.gov.uk/components/select/ */
 @container (inline-size < 24em) {
   .setting > p {
@@ -2027,14 +2027,14 @@ ol.setting-rows {
     grid-row: 1;
   }
 
-  .setting:has(> .setting-control > :is(.select, button:not(.icon-button), .file-button)) {
+  .setting:has(> .setting-control > :is(.select, input[type="text"], button:not(.icon-button), .file-button)) {
     grid-template-columns: minmax(0, 1fr);
   }
 
   /* Further from the words above it than a hint is from its title, and a
      block, so that it follows the alignment of those words, e.g. to the end
      of the margin of a show's page */
-  .setting:has(> .setting-control > :is(.select, button:not(.icon-button), .file-button)) > .setting-control {
+  .setting:has(> .setting-control > :is(.select, input[type="text"], button:not(.icon-button), .file-button)) > .setting-control {
     display: block;
     grid-column: 1;
     grid-row: auto;

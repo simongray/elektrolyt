@@ -202,18 +202,21 @@
                      "Export" [:span.visually-hidden " as OPML"]]))
    (status state :subscriptions)))
 
+(defn date-time
+  "The date and the time of day of the instant `inst`, as a time element."
+  [inst]
+  [:time {:datetime (time-ui/date-attribute inst)}
+   (time-ui/date-text inst) " at " (time-ui/time-text inst)])
+
 (defn last-synced
   "What the Sync group says of the `last-sync`, as devices/last-sync has
   it: when this browser last synced, or that it couldn't."
   [{:keys [at failed?] :as last-sync}]
-  (let [at-time (when at
-                  [:time {:datetime (time-ui/date-attribute at)}
-                   (time-ui/date-text at) " at " (time-ui/time-text at)])]
-    (cond
-      (nil? last-sync) "This browser hasn't synced yet."
-      failed?          (list "This browser couldn't sync on " at-time
-                             ". It tries again by itself.")
-      :else            (list "This browser last synced on " at-time "."))))
+  (cond
+    (nil? last-sync) "This browser hasn't synced yet."
+    failed?          (list "This browser couldn't sync on " (date-time at)
+                           ". It tries again by itself.")
+    :else            (list "This browser last synced on " (date-time at) ".")))
 
 ;; A browser syncs one way at a time, like Joplin with its target and
 ;; AntennaPod with its provider, so one row names the way
@@ -228,27 +231,87 @@
                                  "your devices. They sync through a folder that "
                                  "the server keeps."))))
 
+(defn own-row
+  "The row of this browser among the devices in `state`, with its name
+  for the listener to change."
+  [state]
+  (let [id "device-name"]
+    (setting/row id
+                 [:label {:for id} "This browser"]
+                 "The name that your other devices show for it."
+                 [:input {:type             "text"
+                          :id               id
+                          :value            (or (devices/own-name state) "")
+                          :autocomplete     "off"
+                          :aria-describedby (setting/hint-id id)
+                          :on               {:change [[:devices/rename [:event/target-value]]]}}])))
+
+;; WhatsApp lists the linked devices with when each was last active, and
+;; logs one out from the list or from the device itself. Here those are
+;; Remove and Stop syncing.
+;; https://faq.whatsapp.com/378279804439436
+(defn device-row
+  "The row of another of the listener's devices, as devices/others has it:
+  its name, when it was last active, and the button that removes it."
+  [{:keys [id name last-active behind?] :as device}]
+  (let [row-id (str "device-" id)
+        title  (or name "A browser without a name")]
+    (setting/action row-id title
+                    (list (when last-active
+                            (list "Last active on " (date-time last-active) ". "))
+                          (when behind?
+                            "It hasn't caught up with this browser."))
+                    [controls-ui/button {:icon             icons/x
+                                         :aria-describedby (setting/hint-id row-id)
+                                         :on               {:click [[:devices/remove id]]}}
+                     "Remove" [:span.visually-hidden " " title]])))
+
 ;; Firefox's settings have the same pair: its sync runs by itself at
 ;; intervals, and a Sync now button runs one at once
 ;; https://support.mozilla.org/en-US/kb/how-do-i-set-sync-my-computer
+;;
+;; The rows share one container. With the devices in a list of their own
+;; between two containers, Chrome 152 drew none of the first one's rows
+;; once the list gained a row, until something else laid the page out.
 (defn syncing
   "The sync of this browser with the listener's other devices in `state`:
-  when it last synced, a button that syncs it now, and the way that it
-  syncs, or nil where it has none."
+  when it last synced, a button that syncs it now, the way that it syncs,
+  the devices, and a button that stops it. A browser that has left has
+  the button that syncs it again instead. It's nil where the browser has
+  no way to sync."
   [state]
   (when-let [way (devices/way state)]
     (setting/group
      :sync "Sync"
      [:p "Your subscriptions, queue, play progress and most settings follow "
-      "you to your other devices."]
-     (setting/rows
-      (setting/action "sync-now" "Sync with your other devices"
-                      (last-synced (devices/last-sync state))
-                      [controls-ui/button {:icon             icons/arrows-clockwise
-                                           :aria-describedby (setting/hint-id "sync-now")
-                                           :on               {:click [[:library/sync]]}}
-                       "Sync now"])
-      (way-row way))
+      "you to your other devices. A device that you remove stops syncing "
+      "until you turn sync on again there."]
+     (if (devices/left? state)
+       (setting/rows
+        (setting/action "sync-join" "This browser doesn't sync"
+                        (str "You stopped it here, or removed this browser on "
+                             "another device. Its library stays as it is.")
+                        [:button {:type             "button"
+                                  :aria-describedby (setting/hint-id "sync-join")
+                                  :on               {:click [[:devices/join]]}}
+                         "Sync again"]))
+       (setting/rows
+        (setting/action "sync-now" "Sync with your other devices"
+                        (last-synced (devices/last-sync state))
+                        [controls-ui/button {:icon             icons/arrows-clockwise
+                                             :aria-describedby (setting/hint-id "sync-now")
+                                             :on               {:click [[:library/sync]]}}
+                         "Sync now"])
+        (way-row way)
+        (own-row state)
+        (map device-row (devices/others state))
+        (setting/action "sync-leave" "Stop syncing in this browser"
+                        (str "Its library stays as it is, and your other "
+                             "devices stop waiting for it.")
+                        [:button {:type             "button"
+                                  :aria-describedby (setting/hint-id "sync-leave")
+                                  :on               {:click [[:devices/leave]]}}
+                         "Stop syncing"])))
      (status state :sync))))
 
 ;; Storage Standard, sections 7.1 and 8: a browser can clear a site's
