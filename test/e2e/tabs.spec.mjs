@@ -3,7 +3,7 @@
 // onto what the other wrote when the other wrote first, so that neither
 // writes over the other.
 
-import { test, expect, announcement, episodePath, episodes, navLink, openQueue, showPath, showTitle }
+import { test, expect, announcement, episodePath, episodes, navLink, openQueue, showPath, showTitle, subscribed }
   from './fixtures.mjs';
 
 const [first, second] = episodes;
@@ -16,12 +16,13 @@ async function otherTab(context, errors) {
   return tab;
 }
 
-/** Subscribe to the show in the `page`, and wait for the library to have it. */
+/** Subscribe to the show in the `page`, and wait until the library is saved with it. */
 async function subscribe(page) {
   const main = page.getByRole('main');
   await page.goto(showPath);
   await main.getByRole('button', { name: `Subscribe to ${showTitle}` }).click();
   await expect(main.getByRole('button', { name: `Unsubscribe from ${showTitle}` })).toBeVisible();
+  await subscribed(page);
 }
 
 /** Queue the `episode` from its page in the `page`. */

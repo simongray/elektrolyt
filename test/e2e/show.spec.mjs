@@ -1,5 +1,5 @@
 import { test, expect, announcement, episodePath, episodes, feedUrl, navLink, showGuid, showPath,
-  showTitle, stored } from './fixtures.mjs';
+  showTitle, stored, subscribed } from './fixtures.mjs';
 
 // The library keeps only the fullest of an episode's notes once it reads a
 // feed, which the page shows, from the feed's document, while a document
@@ -12,6 +12,7 @@ test('an episode shows its fullest notes, which a refresh finds unchanged', asyn
   await page.goto(showPath);
   await main.getByRole('button', { name: `Subscribe to ${showTitle}` }).click();
   await expect(main.getByRole('button', { name: `Unsubscribe from ${showTitle}` })).toBeVisible();
+  await subscribed(page);
   await page.goto(episodePath(episodes[0]));
   await expect(main.getByText(`The notes of ${episodes[0].title}, in full.`)).toBeVisible();
   await expect(main.getByText(`A summary of ${episodes[0].title}.`)).toHaveCount(0);
@@ -93,6 +94,7 @@ test('unsubscribing after a reload keeps the episodes', async ({ page, context }
   await page.goto(showPath);
   await main.getByRole('button', { name: `Subscribe to ${showTitle}` }).click();
   await expect(unsubscribe).toBeVisible();
+  await subscribed(page);
   // deleted once the reload closes the page's connection
   await page.evaluate(() => { indexedDB.deleteDatabase('dk.simongray.elektrolyt.cache'); });
   await page.reload();

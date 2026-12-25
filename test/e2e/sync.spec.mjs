@@ -6,7 +6,7 @@
 // alone (playwright.config.mjs), under the full address of each page.
 
 import { test, expect, announcement, episodePath, episodes, navLink, openQueue, playsPast, serve, showPath,
-  showTitle } from './fixtures.mjs';
+  showTitle, subscribed } from './fixtures.mjs';
 
 const [first] = episodes;
 
@@ -32,6 +32,7 @@ test('a second device takes up what the first subscribed to, queued and played',
   await page.goto(origin + showPath);
   await main.getByRole('button', { name: `Subscribe to ${showTitle}` }).click();
   await expect(main.getByRole('button', { name: `Unsubscribe from ${showTitle}` })).toBeVisible();
+  await subscribed(page);
   await page.goto(origin + episodePath(first));
   await main.getByRole('button', { name: 'Play last' }).click();
   await expect(announcement(page)).toHaveText(`Added ${first.title} to the queue`);
