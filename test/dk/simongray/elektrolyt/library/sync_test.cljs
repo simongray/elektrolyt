@@ -60,6 +60,9 @@
     (is (not (sync/ready? (dissoc state :library))) "not before the library is read")
     (is (not (sync/ready? (assoc state :server {:sync-folder? false})))
         "not without a way to sync, e.g. with a server that keeps no sync folder")
+    (is (not (sync/ready? (update state :library
+                                  #(:library (operations/applied % [:devices/retire "desktop"] {})))))
+        "not once this browser has left")
     (is (not (sync/ready? (assoc state :player playing)))
         "not while an episode plays, whose position changes every few seconds")
     (is (sync/ready? (assoc state :player (assoc-in playing [:media :paused] true)))

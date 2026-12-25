@@ -10,7 +10,8 @@
 
   The feeds don't sync. A show that another device subscribed to arrives
   without its feed, which the refresh after the sync fetches."
-  (:require [dk.simongray.like-minded.store.webdav :as webdav]
+  (:require [dk.simongray.like-minded.device :as device]
+            [dk.simongray.like-minded.store.webdav :as webdav]
             [dk.simongray.podcast.app.library :as library]
             [dk.simongray.elektrolyt.library :as app-library]
             [dk.simongray.elektrolyt.library.devices :as devices]
@@ -18,6 +19,7 @@
             [dk.simongray.elektrolyt.player :as player]
             [dk.simongray.elektrolyt.player.audio :as audio]
             [dk.simongray.elektrolyt.runtime :as runtime]
+            [dk.simongray.elektrolyt.runtime.local :as local]
             [taoensso.telemere :as tel]))
 
 (defonce ^{:doc "The promise of this tab's sync under way, or nil."}
@@ -31,11 +33,11 @@
                      :server (webdav/store (str js/location.origin "/dav/")))))
 
 (defn ready?
-  "Whether the library in `state` can sync now: this browser has a way to
-  sync, and nothing plays, in this tab or in another."
+  "Whether the library in `state` can sync now: this browser syncs, and
+  nothing plays, in this tab or in another."
   [{:keys [library player] :as state}]
   (boolean (and library
-                (devices/way state)
+                (devices/syncs? state)
                 (not (player/playing player (player/shown-id player))))))
 
 (defn next-one
@@ -90,6 +92,14 @@
       (do (merged! store library)
           (if failed? :failed :synced)))))
 
+(defn named!
+  "Give this browser a name among the devices of the library in `store`,
+  from its user agent, unless it has one."
+  [store]
+  (when-not (devices/own-name @store)
+    (app-library/change! store {:operation [:devices/describe
+                                            {:name (devices/default-name js/navigator.userAgent)}]})))
+
 ;; podcast-clj's guide, Sync the listeners of a website: the other devices
 ;; get only what the browser has stored, whose stamps are in order
 ;; https://github.com/simongray/podcast-clj/blob/master/doc/building-an-app.md#sync-the-listeners-of-a-website
@@ -101,26 +111,27 @@
   ([store]
    (sync! store false))
   ([store asked?]
-   (let [state @store
-         way   (devices/way state)]
+   (let [state @store]
      (when (if asked?
-             (and (:library state) way)
+             (and (:library state) (devices/syncs? state))
              (ready? state))
        (or @running
-           (reset! running
-                   (-> (app-library/caught-up! store)
-                       (.then #(app-library/save! store))
-                       (.then #(library/sync! (:library @app-library/known) [(backend way)]))
-                       (.then (fn [synced]
-                                (let [outcome (finished! store synced)]
-                                  (schedule! store)
-                                  (refresh/refresh-if-due! store)
-                                  outcome)))
-                       (.catch (fn [e]
-                                 (tel/log! {:level :error :id :library/sync-failed :error e}
-                                           "The library didn't sync")
-                                 :failed))
-                       (.finally #(reset! running nil)))))))))
+           (do (named! store)
+               (reset! running
+                       (-> (app-library/caught-up! store)
+                           (.then #(app-library/save! store))
+                           (.then #(library/sync! (:library @app-library/known)
+                                                  [(backend (devices/way state))]))
+                           (.then (fn [synced]
+                                    (let [outcome (finished! store synced)]
+                                      (schedule! store)
+                                      (refresh/refresh-if-due! store)
+                                      outcome)))
+                           (.catch (fn [e]
+                                     (tel/log! {:level :error :id :library/sync-failed :error e}
+                                               "The library didn't sync")
+                                     :failed))
+                           (.finally #(reset! running nil))))))))))
 
 ;; WCAG 2.2, SC 4.1.3 Status Messages. A sync that runs by itself says
 ;; nothing.
@@ -133,6 +144,44 @@
   (let [said #(swap! store assoc :settings-status {:group :sync :text (devices/status-text %)})]
     (said :syncing)
     (.then (js/Promise.resolve (sync! store true)) said)))
+
+(defn leave!
+  "Stop syncing the library in `store` in this browser, at the listener's
+  word, and say how it goes in the status line of the Sync group. Its
+  device is retired through the way that it syncs, so that the other
+  devices stop waiting for it, and the library stays as it is."
+  [store]
+  (let [state @store
+        said  #(swap! store assoc :settings-status {:group :sync :text %})]
+    (when (and (:library state) (devices/syncs? state))
+      (said "Stopping…")
+      (-> (js/Promise.resolve @running)
+          (.then #(app-library/caught-up! store))
+          (.then #(app-library/save! store))
+          (.then #(library/leave! (:library @app-library/known) [(backend (devices/way state))]))
+          (.then (fn [{:keys [library report]}]
+                   (when (some (comp #{:sync/backend-failed} :id) report)
+                     (throw (ex-info "The other devices weren't told" {:report report})))
+                   (merged! store library)))
+          (.then #(said "This browser no longer syncs."))
+          (.catch (fn [e]
+                    (tel/log! {:level :error :id :library/leave-failed :error e}
+                              "The browser didn't leave the sync")
+                    (said "Couldn't stop syncing.")))))))
+
+(defn join!
+  "Sync the library in `store` in this browser again, at the listener's
+  word, as a new device with the name of the one that left, since a
+  retired device can't come back."
+  [store]
+  (let [state @store
+        id    (device/random-id)
+        name  (devices/own-name state)]
+    (when (and (:library state) (devices/way state) (devices/left? state))
+      ;; the id that a library made anew would take, were this one lost
+      (local/store! app-library/device-key id)
+      (app-library/change! store {:operation [:devices/join id (if name {:name name} {})]})
+      (asked! store))))
 
 (defn sync-if-due!
   "Sync the library in `store` if it's due, or else wait until it is."

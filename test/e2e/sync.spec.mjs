@@ -79,6 +79,33 @@ test('a second device takes up what the first subscribed to, queued and played',
   await group.getByRole('button', { name: 'Sync now' }).click();
   await expect(group.getByRole('status')).toHaveText('Synced.');
 
+  // the group has both devices, and this one by a name that it gave
+  // itself, which the listener changes
+  const name = group.getByLabel('This browser');
+  const remove = group.getByRole('button', { name: /^Remove / });
+  await expect(name).toHaveValue(/ on /);
+  await expect(remove).toHaveCount(1);
+  await name.fill('Study');
+  await name.blur();
+
+  // it stops syncing, and syncs again as a new device with the same name
+  await group.getByRole('button', { name: 'Stop syncing' }).click();
+  await expect(group.getByRole('status')).toHaveText('This browser no longer syncs.');
+  await group.getByRole('button', { name: 'Sync again' }).click();
+  await expect(group.getByRole('status')).toHaveText('Synced.');
+  await expect(name).toHaveValue('Study');
+
+  // and it removes the second device, which no longer syncs once it hears
+  await remove.click();
+  await expect(group.getByRole('status')).toHaveText(/^Removed .+\.$/);
+  await expect(remove).toHaveCount(0);
+  await group.getByRole('button', { name: 'Sync now' }).click();
+  await expect(group.getByRole('status')).toHaveText('Synced.');
+  await expect(async () => {
+    await other.goto(`${origin}/settings`);
+    await expect(other.getByRole('button', { name: 'Sync again' })).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 45_000 });
+
   expect(errors, 'the errors that the second device threw').toEqual([]);
   await context.close();
 });

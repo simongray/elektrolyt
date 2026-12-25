@@ -1,7 +1,10 @@
 (ns dk.simongray.elektrolyt.library.settings.ui-scenes
   "Scenes of the Settings page: the defaults, e-paper, a browser that may
   clear the library, and the status line after an action."
-  (:require [dk.simongray.elektrolyt.library.settings :as settings]
+  (:require [dk.simongray.mind-meld :as crdt]
+            [dk.simongray.podcast.app.library :as library]
+            [dk.simongray.podcast.profile :as profile]
+            [dk.simongray.elektrolyt.library.settings :as settings]
             [dk.simongray.elektrolyt.scenes :refer [lib]]
             [dk.simongray.elektrolyt.ui :as ui]
             [portfolio.replicant :refer [defscene]]))
@@ -30,19 +33,36 @@
   keep the library."
   (ui/page (settings-page {:storage {:supported? true :persisted? false :usage 2345678}})))
 
+(def synced
+  "The library as a sync with a phone leaves it, each device with a name."
+  (let [named #(library/update-profile %1 crdt/identify {:name %2})
+        phone (:profile (named (library/make "phone") "Safari on iPhone"))
+        at    (js/Date. 2026 11 25 14 32)]
+    (-> (named lib "Firefox on Mac")
+        (update :profile #(crdt/acknowledge (profile/merge % phone) [phone] at))
+        (assoc :sync {:at at :failures 0}))))
+
 (defscene with-a-sync-folder
   "The Sync group where the server keeps a sync folder, in a browser that
-  has synced."
+  has synced with a phone."
   (ui/page (settings-page {:server  {:sync-folder? true}
-                           :library (assoc lib :sync {:at (js/Date. 2026 11 25 14 32) :failures 0})
+                           :library synced
                            :storage {:supported? true :persisted? true :usage 12345678}})))
 
 (defscene after-a-sync-that-failed
   "The Sync group once a sync that the listener asked for has failed."
   (ui/page (settings-page {:server          {:sync-folder? true}
-                           :library         (assoc lib :sync {:at (js/Date. 2026 11 25 14 32) :failures 1})
+                           :library         (assoc-in synced [:sync :failures] 1)
                            :settings-status {:group :sync :text "Couldn't sync."}
                            :storage         {:supported? true :persisted? true :usage 12345678}})))
+
+(defscene a-browser-that-left
+  "The Sync group of a browser that stopped syncing, or that another
+  device removed."
+  (ui/page (settings-page {:server  {:sync-folder? true}
+                           :library (library/update-profile synced crdt/retire
+                                                            (get-in synced [:profile :device]))
+                           :storage {:supported? true :persisted? true :usage 12345678}})))
 
 (defscene after-clearing-the-searches
   "The status line once the cache is cleared."

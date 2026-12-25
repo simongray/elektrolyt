@@ -9,6 +9,7 @@
             [dk.simongray.play-nice.controls :as controls]
             [dk.simongray.elektrolyt.episode :as episode]
             [dk.simongray.elektrolyt.library :as app-library]
+            [dk.simongray.elektrolyt.library.devices :as devices]
             [dk.simongray.elektrolyt.library.inbox :as inbox]
             [dk.simongray.elektrolyt.library.opml :as opml]
             [dk.simongray.elektrolyt.library.picks.finding :as picks-finding]
@@ -64,6 +65,10 @@
 (nxr/register-placeholder! :form/field
   (fn [{:replicant/keys [dom-event]} field-name]
     (some-> dom-event .-target (js/FormData.) (.get field-name))))
+
+(nxr/register-placeholder! :event/target-value
+  (fn [{:replicant/keys [dom-event]}]
+    (some-> dom-event .-target .-value)))
 
 (nxr/register-placeholder! :event/target-number
   (fn [{:replicant/keys [dom-event]}]
@@ -349,6 +354,24 @@
 (nxr/register-effect! :library/sync
   (fn [_ store]
     (sync/asked! store)))
+
+;; The listener's devices
+
+(nxr/register-effect! :devices/rename
+  (fn [_ store name]
+    (changed! store (devices/renamed name))))
+
+(nxr/register-effect! :devices/remove
+  (fn [_ store id]
+    (changed! store (devices/removed @store id))))
+
+(nxr/register-effect! :devices/leave
+  (fn [_ store]
+    (sync/leave! store)))
+
+(nxr/register-effect! :devices/join
+  (fn [_ store]
+    (sync/join! store)))
 
 (nxr/register-effect! :page/reload
   (fn [_ _]

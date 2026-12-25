@@ -350,7 +350,7 @@ time,
    https://sarahmhigley.com/writing/whcm-quick-tips/ */
 button,
 select,
-input[type="search"],
+input:is([type="search"], [type="text"]),
 .file-button {
   font-family: var(--font-ui);
   font-size: var(--step--1);
@@ -541,7 +541,7 @@ button[aria-disabled="true"]:is(:hover, :focus-visible, :active) {
   color: var(--accent);
 }
 
-input[type="search"] {
+input:is([type="search"], [type="text"]) {
   font-size: var(--step-0);
 }
 
