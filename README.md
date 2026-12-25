@@ -116,6 +116,15 @@ Node on the machine:
 docker build -t elektrolyt .
 ```
 
+The build takes a while on a small machine. CI builds the same image for
+arm64 from the master branch, e.g. for a Raspberry Pi, which can pull it
+instead:
+
+```bash
+docker pull ghcr.io/simongray/elektrolyt:master
+docker tag ghcr.io/simongray/elektrolyt:master elektrolyt
+```
+
 In the image, the server listens on every address of its container, at
 port 8400, so publish that port to your own network at most, or to none
 where a proxy in another container reaches it. A folder mounted at
