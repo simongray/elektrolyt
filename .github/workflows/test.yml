@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -35,7 +36,7 @@ jobs:
           key: clojure-${{ runner.os }}-${{ hashFiles('deps.edn') }}
 
       - name: Lint
-        run: clojure -Sdeps '{:deps {clj-kondo/clj-kondo {:mvn/version "2026.10.20"}}}' -M -m clj-kondo.main --lint src test dev
+        run: clojure -Sdeps '{:deps {clj-kondo/clj-kondo {:mvn/version "2026.10.20"}}}' -M -m clj-kondo.main --lint src test dev build.clj
 
       # The build runs the tests itself, but exits 0 when one fails, so
       # node runs the built file, and its exit code fails the step.
@@ -147,3 +148,28 @@ jobs:
         with:
           name: perf-traces
           path: target/perf
+
+  # The server with a release of the app as an image for arm64, e.g. for a
+  # Raspberry Pi, which can then pull the image rather than build it. A push
+  # to the main branch builds the image once the tests have passed. To get
+  # an image of another branch, run this workflow by hand for that branch.
+  # The image's tag is the name of its branch, with a - for each /.
+  image:
+    name: Image for arm64
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the image and push it to the registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/$GITHUB_REPOSITORY:${GITHUB_REF_NAME//\//-}"
+          docker build -t "$image" .
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"
