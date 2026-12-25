@@ -5,10 +5,11 @@
 (def at
   #?(:clj (java.util.Date. 1000000) :cljs (js/Date. 1000000)))
 
-(deftest a-server-with-a-sync-folder
-  (is (devices/offered? {:server {:sync? true}}))
-  (is (not (devices/offered? {:server {:sync? false}})))
-  (is (not (devices/offered? {})) "not before the server says what it offers"))
+(deftest the-way-that-a-browser-syncs
+  (is (= {:kind :server} (devices/way {:server {:sync-folder? true}}))
+      "the folder of a server that keeps one")
+  (is (nil? (devices/way {:server {:sync-folder? false}})))
+  (is (nil? (devices/way {})) "none before the server says what it offers"))
 
 (deftest how-the-last-sync-went
   (is (nil? (devices/last-sync {:library {:sync {}}})) "nothing before the first")

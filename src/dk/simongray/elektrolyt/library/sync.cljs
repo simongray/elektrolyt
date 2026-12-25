@@ -1,6 +1,7 @@
 (ns dk.simongray.elektrolyt.library.sync
-  "Syncing the listener's library with their other devices through the
-  sync folder that the app's server keeps at /dav/, when it keeps one.
+  "Syncing the listener's library with their other devices. The one way
+  to sync so far is through the sync folder that the app's server keeps
+  at /dav/, when it keeps one.
 
   Each browser is a device. A sync runs as the app starts, when the page
   is shown again and a few seconds after a change. Nothing syncs while an
@@ -23,17 +24,18 @@
   running
   (atom nil))
 
-(defn backends
-  "The backends of a sync: the sync folder at /dav/ on the page's origin."
-  []
-  [(library/backend (webdav/store (str js/location.origin "/dav/")))])
+(defn backend
+  "The backend of the `way` that this browser syncs, as devices/way has it."
+  [{:keys [kind] :as way}]
+  (library/backend (case kind
+                     :server (webdav/store (str js/location.origin "/dav/")))))
 
 (defn ready?
-  "Whether the library in `state` can sync now: the server keeps a sync
-  folder, and nothing plays, in this tab or in another."
+  "Whether the library in `state` can sync now: this browser has a way to
+  sync, and nothing plays, in this tab or in another."
   [{:keys [library player] :as state}]
   (boolean (and library
-                (devices/offered? state)
+                (devices/way state)
                 (not (player/playing player (player/shown-id player))))))
 
 (defn next-one
@@ -99,15 +101,16 @@
   ([store]
    (sync! store false))
   ([store asked?]
-   (let [state @store]
+   (let [state @store
+         way   (devices/way state)]
      (when (if asked?
-             (and (:library state) (devices/offered? state))
+             (and (:library state) way)
              (ready? state))
        (or @running
            (reset! running
                    (-> (app-library/caught-up! store)
                        (.then #(app-library/save! store))
-                       (.then #(library/sync! (:library @app-library/known) (backends)))
+                       (.then #(library/sync! (:library @app-library/known) [(backend way)]))
                        (.then (fn [synced]
                                 (let [outcome (finished! store synced)]
                                   (schedule! store)

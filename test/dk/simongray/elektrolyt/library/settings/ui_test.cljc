@@ -29,12 +29,15 @@
         "so that each label names its own control, e.g. Contrast, apart from the heading of its group")))
 
 (deftest the-sync-group
-  (let [state  {:library inbox-test/lib :server {:sync? true}}
+  (let [state  {:library inbox-test/lib :server {:sync-folder? true}}
         at     #?(:clj (java.util.Date. 1000000) :cljs (js/Date. 1000000))
         synced #(assoc-in state [:library :sync] {:at at :failures %})
         hint   #(text-of (by-id (settings-ui/syncing %) :p "sync-now-hint"))]
     (is (nil? (settings-ui/syncing {:library inbox-test/lib}))
-        "is there only where the server keeps a sync folder")
+        "is there only where this browser has a way to sync")
+    (is (re-find #"^Each browser that opens the app here "
+                 (text-of (by-id (settings-ui/syncing state) :p "sync-way-hint")))
+        "with a row for the way, e.g. the folder that the server keeps")
     (is (= ["Subscriptions" "Sync" "This browser"]
            (take-last 3 (map text-of (elements :h2 (settings-ui/content state)))))
         "after the subscriptions, which it carries")
