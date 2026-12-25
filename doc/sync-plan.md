@@ -8,8 +8,9 @@ Sync works, but you can't see it. A browser that's gone stays a device
 forever, and a change can take 15 minutes to show in a tab that's left
 open. This plan fixes those first and then extends sync, in stages that
 each ship on their own. The order puts what you need to see and operate
-sync before anything that builds on it, and leaves the two stages that
-change what the server is for last.
+sync before anything that builds on it. The two stages that change what
+the server is for come late, and a second way to sync is last only until
+you want one.
 
 | Stage | What you get | Size | Mostly in |
 | --- | --- | --- | --- |
@@ -22,12 +23,18 @@ change what the server is for last.
 | 7. Sealed documents | A passphrase, for a server that isn't yours | M | The page |
 | 8. Several listeners | A sync folder each | M | The server |
 | 9. The server as a device | Fresh feeds, and AntennaPod | L | The server, podcast-clj |
+| 10. Another way to sync | A folder or a server that you already have, in place of this server's | M | The page |
 
 
 ## Where it stands
 
-Stage 1 is built. Two things differ from the plan below:
+Stage 1 is built, and the page treats the server's folder as one of
+several [ways to sync](#ways-to-sync). Three things differ from the plan
+below:
 
+- **The Sync group has a row for the way.** It's there when this browser
+  has a way to sync, rather than when the server keeps a folder. The
+  server's folder is the row "Through this server".
 - **Sync has no status of its own in the store.** The group reads when
   this browser last synced from what the library already keeps for the
   next sync, which the tabs share. A sync that you ask for says how it
@@ -39,9 +46,51 @@ Stage 1 is built. Two things differ from the plan below:
   same thing.
 
 
+## Ways to sync
+
+The folder that the app's server keeps is one way to sync. A folder of
+Dropbox, or a Nextcloud that you already have, would be others. So the
+stages below keep three things apart, of which only the last differs
+from one way to another:
+
+- **Your devices** are in the profile: their names, the list, and
+  retiring one. They're the same however the documents travel.
+- **A sync** is one step: read the other devices' documents, merge, and
+  write this device's. Sync now, the waits between syncs and "never
+  while an episode plays" belong to the step.
+- **A way** is where the documents go: a kind of store and its settings.
+  Each browser keeps its own, since an address, a password or a picked
+  folder belongs to that browser alone.
+
+A browser syncs one way at a time, so that nothing has to keep two ways
+in step. Joplin and AntennaPod do the same, with one target or provider
+that you choose
+([Joplin](https://joplinapp.org/help/apps/sync/),
+[AntennaPod](https://antennapod.org/documentation/general/synchronization)).
+Changing the way takes no export, since each device holds the whole
+library: it writes its document to the new place, and the devices find
+each other again once they've all changed.
+
+The libraries already cover these ways, and
+[stage 10](#stage-10-another-way-to-sync) says what each one lacks:
+
+| Way | What you give it | In the libraries |
+| --- | --- | --- |
+| This server's folder | Nothing | like-minded's WebDAV store. Built. |
+| A WebDAV folder elsewhere, e.g. Nextcloud or Fastmail | An address and an app password | The same store |
+| A folder that a sync client mirrors, e.g. Dropbox or Syncthing | The folder, picked once | like-minded's folder store |
+| Files by hand | A file to save and a folder to load, each time | `library/document`, and the folder store over a file input |
+
+
 ## How the code is laid out
 
 The stages share a few decisions, so that each adds to the same places.
+
+- **A way is data.** The server says only that it keeps a folder, as
+  `:sync-folder?`. From that, `devices/way` gives the way that this
+  browser syncs, a map of its kind. `library.sync` makes the backend of
+  that kind, and the Sync group shows its row. A new kind is added in
+  those three places.
 
 - **The model apart from the effects.** The effects stay in
   `library.sync`: the step, its timing and what it listens to. A new
@@ -128,7 +177,8 @@ While its page is visible, it would instead ask the folder for its listing
 every 15 seconds or so, and sync only when a document changed. A listing
 is one small request, and the cursors that a sync keeps already say which
 versions this device has read. The comparison belongs in like-minded,
-which knows the cursors' shape.
+which knows the cursors' shape. A way without a cheap listing, e.g.
+files by hand, keeps the 15 minutes.
 
 The server could push instead, with server-sent events. Over plain HTTP
 that costs each open tab one of the browser's six connections to the
@@ -161,21 +211,23 @@ Taking over pauses the other device once it reads the new document, up to
 
 With `:opml? true`, `library/backend` writes `subscriptions.opml` beside
 the documents, for any podcast app to import, and as a backup that needs
-no Elektrolyt to read. It's one option and a test, and it depends on
-nothing above, so it can go in whenever you like.
+no Elektrolyt to read. It's one option of a way and a test, and it
+depends on nothing above, so it can go in whenever you like.
 
 
 ## Stage 7: sealed documents
 
-A passphrase in the Sync group seals each document with like-minded's
+A passphrase on a way seals its documents with like-minded's
 [encrypted store](https://github.com/simongray/like-minded/blob/master/src/dk/simongray/like_minded/store/encrypted.cljc),
-so that the server holds ciphertext. On your own Pi it buys little. It
-matters once the folder is on a server that isn't yours.
+so that whoever keeps them holds ciphertext. On your own Pi it buys
+little. It matters for a way that isn't yours, e.g. a folder of Dropbox,
+so it belongs with stage 10.
 
 The passphrase stays in this browser and never syncs, so each device asks
 for it once. A device without it can't read the others, and a lost one
-can't be recovered. Sealed documents also rule out stage 9, since a
-server can't be a device of documents that it can't read.
+can't be recovered. Sealing the server's own folder also rules out
+stage 9, since a server can't be a device of documents that it can't
+read.
 
 
 ## Stage 8: several listeners
@@ -205,6 +257,47 @@ what a browser can't. podcast-clj's own server does all of this already,
 but its device is in `server/`, outside the library, so it would move
 into the library first.
 
+A browser could reach AntennaPod without this stage, through a gpodder
+server such as gpodder.net, which podcast-clj has a backend for. A
+gpodder server keeps subscriptions and play progress only, so it can't be
+the way that your browsers sync. It would run beside the way, which is
+the one case of two at once.
+
+
+## Stage 10: another way to sync
+
+A way from [the table above](#ways-to-sync) that a browser can sync in
+place of the server's folder. The first one also brings what every later
+one reuses:
+
+- **The way that this browser keeps,** beside the library and never in
+  the profile, with a choice of kind in the Sync group. Where the server
+  keeps a folder, that's the way until you choose another.
+- **Changing the way** starts the sync afresh in the new place. The
+  devices still on the old way stop hearing from this one until they
+  change too, so the choice says so first.
+
+What each way lacks beyond that:
+
+- **A WebDAV folder elsewhere** needs a place in this browser for its
+  password. Where the other server refuses a page from another origin,
+  the app's server would also have to forward the requests, which is the
+  larger part
+  ([Unique features, 14](unique-features-2026.md#14-sync-through-a-folder-or-server-you-already-have)).
+- **A folder that a sync client mirrors** can be picked in Chrome and
+  Edge alone
+  ([Providers](https://github.com/simongray/like-minded/blob/master/doc/providers.md#folders-in-a-browser-as-of-october-2026)).
+  Firefox and Safari, the iPhone's included, sync through it by hand.
+- **Files by hand** are two buttons rather than a way that a sync runs
+  through by itself: Save this device's document, and Load the folder.
+
+You'd use none of the three today, so this stage waits. The case that
+you can see coming is a mobile app that syncs through iCloud, with the
+website syncing through the same folder. With iCloud Drive that's the
+second of the three, since the app's folder there is a folder on a Mac
+too. CloudKit, iCloud's database, isn't a folder, so it would need a
+store of its own in like-minded.
+
 
 ## Decisions for you
 
@@ -219,4 +312,5 @@ into the library first.
 - **Stage 9.** Do you want it at all? Without it, AntennaPod stays out,
   and stage 7 stays possible.
 - **Order.** Stages 6, 7 and 8 depend on nothing between them and can
-  move. I'd build 1 to 4 in order.
+  move, and stage 10 needs only stages 1 and 2. I'd build 1 to 4 in
+  order.
