@@ -108,17 +108,28 @@ export async function openQueue(page) {
  * like-minded opens it, so that a test that comes first makes it the same.
  */
 export function cached(page) {
-  return documentNames(page, 'dk.simongray.elektrolyt.cache');
+  return read(page, 'dk.simongray.elektrolyt.cache');
 }
 
 /** The names of the documents in the library's database, as cached has them. */
 export function stored(page) {
-  return documentNames(page, 'dk.simongray.elektrolyt.library');
+  return read(page, 'dk.simongray.elektrolyt.library');
 }
 
-/** The names of the documents in the like-minded database `name`. */
-function documentNames(page, name) {
-  return page.evaluate((name) => new Promise((resolve, reject) => {
+/**
+ * Wait until the library that the `page` keeps is saved with the show. A
+ * page that loads right after Subscribe can go before the save, and then
+ * it opens without the subscription.
+ */
+export async function subscribed(page) {
+  const library = () => read(page, 'dk.simongray.elektrolyt.library', 'library.transit.json');
+  await expect.poll(async () => (await library())?.includes(showGuid), 'the library is saved with the show')
+    .toBe(true);
+}
+
+/** The names of the documents in the like-minded database `name`, or the body of its `document`. */
+function read(page, name, document) {
+  return page.evaluate(([name, document]) => new Promise((resolve, reject) => {
     const request = indexedDB.open(name, 1);
     request.onupgradeneeded = () => {
       request.result.createObjectStore('bodies');
@@ -127,13 +138,15 @@ function documentNames(page, name) {
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;
-      const keys = db.transaction('versions').objectStore('versions').getAllKeys();
-      keys.onsuccess = () => {
+      const found = document
+        ? db.transaction('bodies').objectStore('bodies').get(document)
+        : db.transaction('versions').objectStore('versions').getAllKeys();
+      found.onsuccess = () => {
         db.close();
-        resolve(keys.result);
+        resolve(found.result);
       };
     };
-  }), name);
+  }), [name, document]);
 }
 
 /**

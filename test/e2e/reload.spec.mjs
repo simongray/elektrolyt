@@ -4,7 +4,7 @@
 // episodes; an episode of another show that Play adds to the library is
 // only there once that save is done.
 
-import { test, expect, episodePath, episodes, playsPast, showPath, showTitle } from './fixtures.mjs';
+import { test, expect, episodePath, episodes, playsPast, showPath, showTitle, subscribed } from './fixtures.mjs';
 
 /** The title of the episode in the player of `page`. */
 function playerTitle(page) {
@@ -17,6 +17,7 @@ test('the player keeps the episode played last over a reload', async ({ page }) 
   await page.goto(showPath);
   await main.getByRole('button', { name: `Subscribe to ${showTitle}` }).click();
   await expect(main.getByRole('button', { name: `Unsubscribe from ${showTitle}` })).toBeVisible();
+  await subscribed(page);
 
   await page.goto(episodePath(episodes[0]));
   await main.getByRole('button', { name: 'Play', exact: true }).click();
