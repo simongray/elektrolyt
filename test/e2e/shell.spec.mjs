@@ -52,6 +52,9 @@ test('the first heading lies as far under the title on every page', async ({ pag
 test('in a narrow window, the rail shows icons alone, and their titles name them', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 700 });
   await page.goto('/queue');
+  // the page's navigation replaces the frame's as the app starts, and a
+  // title of the frame's has no box after that
+  await expect(page.getByRole('main')).not.toHaveAttribute('aria-busy', 'true');
   const library = navLink(page, 'Library');
   await expect(library.locator('svg')).toBeVisible();
   expect((await library.locator('.title').boundingBox()).width, 'the title, for a screen reader')
@@ -63,6 +66,7 @@ test('in a narrow window, the rail shows icons alone, and their titles name them
 test('on a phone, a tab shows its icon alone, and its title names it', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 });
   await page.goto('/queue');
+  await expect(page.getByRole('main')).not.toHaveAttribute('aria-busy', 'true');
   const library = navLink(page, 'Library');
   await expect(library.locator('svg')).toBeVisible();
   expect((await library.locator('.title').boundingBox()).width, 'the title, for a screen reader')
