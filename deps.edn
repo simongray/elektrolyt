@@ -56,6 +56,13 @@
                         com.taoensso/telemere-slf4j  {:mvn/version "1.4.0"}
                         com.cognitect/transit-clj    {:mvn/version "1.1.367"}}}
 
+  ;; clojure -T:build server  (see build.clj). The tools.deps of
+  ;; tools.build 0.10.14 shares no resolver session across threads, which
+  ;; 0.31.1638 fixed, and a CI build of podcast-clj's server failed on it.
+  :build {:deps       {io.github.clojure/tools.build {:mvn/version "0.10.14"}
+                       org.clojure/tools.deps        {:mvn/version "0.31.1646"}}
+          :ns-default build}
+
   ;; the server and the watch in one JVM, with an nREPL server (see
   ;; dev/user.clj): clojure -M:cljs:server:local:serve
   :serve {:extra-deps {nrepl/nrepl {:mvn/version "1.8.0"}}

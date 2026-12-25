@@ -80,6 +80,15 @@ Start the server with the name that your devices open it under:
 ELEKTROLYT_NAMES=elektrolyt.pi clojure -M:server -m dk.simongray.elektrolyt.server
 ```
 
+From source, the server takes a couple of minutes to start on a Raspberry
+Pi. It starts several times faster from a jar that's compiled ahead of
+time. Build the jar and run it from the same folder:
+
+```bash
+clojure -T:build server
+ELEKTROLYT_NAMES=elektrolyt.pi java -jar target/elektrolyt.jar -m dk.simongray.elektrolyt.server
+```
+
 The server listens on localhost alone and has no login, so it needs
 something in front that only your own network reaches. Set
 `ELEKTROLYT_PORT` for a port other than 8400.
