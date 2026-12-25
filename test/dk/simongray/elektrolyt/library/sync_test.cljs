@@ -54,12 +54,12 @@
 
 (deftest when-a-library-can-sync
   (let [lib     (device "desktop")
-        state   {:library lib :server {:sync? true}}
+        state   {:library lib :server {:sync-folder? true}}
         playing {:id (id 1) :media {:paused false}}]
     (is (sync/ready? state))
     (is (not (sync/ready? (dissoc state :library))) "not before the library is read")
-    (is (not (sync/ready? (assoc state :server {:sync? false})))
-        "not with a server that keeps no sync folder")
+    (is (not (sync/ready? (assoc state :server {:sync-folder? false})))
+        "not without a way to sync, e.g. with a server that keeps no sync folder")
     (is (not (sync/ready? (assoc state :player playing)))
         "not while an episode plays, whose position changes every few seconds")
     (is (sync/ready? (assoc state :player (assoc-in playing [:media :paused] true)))

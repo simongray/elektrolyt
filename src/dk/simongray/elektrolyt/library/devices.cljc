@@ -1,12 +1,14 @@
 (ns dk.simongray.elektrolyt.library.devices
-  "This browser among the listener's devices, for the views: whether the
-  app's server keeps a sync folder, and how the last sync went.")
+  "This browser among the listener's devices, for the views: the way that
+  it syncs, and how its last sync went.")
 
-(defn offered?
-  "Whether the app's server keeps a folder that the listener's devices sync
-  through, by the `state`."
+(defn way
+  "The way that this browser syncs the library in `state`, as a map of its
+  :kind, or nil while it has none. A browser syncs one way at a time, and
+  the one kind so far is :server, the folder that the app's server keeps."
   [state]
-  (boolean (get-in state [:server :sync?])))
+  (when (get-in state [:server :sync-folder?])
+    {:kind :server}))
 
 ;; podcast-clj keeps what the next sync starts from in the library, which
 ;; the tabs share, so that every tab says the same

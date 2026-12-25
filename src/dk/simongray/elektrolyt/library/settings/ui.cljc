@@ -215,26 +215,40 @@
                              ". It tries again by itself.")
       :else            (list "This browser last synced on " at-time "."))))
 
+;; A browser syncs one way at a time, like Joplin with its target and
+;; AntennaPod with its provider, so one row names the way
+;; https://joplinapp.org/help/apps/sync/
+;; https://antennapod.org/documentation/general/synchronization
+(defn way-row
+  "The row of the `way` that this browser syncs, as devices/way has it."
+  [{:keys [kind] :as way}]
+  (case kind
+    :server (setting/action "sync-way" "Through this server"
+                            (str "Each browser that opens the app here is one of "
+                                 "your devices. They sync through a folder that "
+                                 "the server keeps."))))
+
 ;; Firefox's settings have the same pair: its sync runs by itself at
 ;; intervals, and a Sync now button runs one at once
 ;; https://support.mozilla.org/en-US/kb/how-do-i-set-sync-my-computer
 (defn syncing
   "The sync of this browser with the listener's other devices in `state`:
-  when it last synced and a button that syncs it now, or nil where the
-  app's server keeps no sync folder."
+  when it last synced, a button that syncs it now, and the way that it
+  syncs, or nil where it has none."
   [state]
-  (when (devices/offered? state)
+  (when-let [way (devices/way state)]
     (setting/group
      :sync "Sync"
      [:p "Your subscriptions, queue, play progress and most settings follow "
-      "you to the other browsers that open the app on this server."]
+      "you to your other devices."]
      (setting/rows
       (setting/action "sync-now" "Sync with your other devices"
                       (last-synced (devices/last-sync state))
                       [controls-ui/button {:icon             icons/arrows-clockwise
                                            :aria-describedby (setting/hint-id "sync-now")
                                            :on               {:click [[:library/sync]]}}
-                       "Sync now"]))
+                       "Sync now"])
+      (way-row way))
      (status state :sync))))
 
 ;; Storage Standard, sections 7.1 and 8: a browser can clear a site's

@@ -325,10 +325,10 @@
   "The handler of what the server offers the app, as transit: whether it
   has the credentials `podcastindex` to sign requests to the Podcast
   Index, as :podcastindex?, and whether it keeps a sync folder in
-  `sync-dir`, as :sync?."
+  `sync-dir`, as :sync-folder?."
   [podcastindex sync-dir]
   (let [body (transit-json {:podcastindex? (some? podcastindex)
-                            :sync?         (some? sync-dir)})]
+                            :sync-folder?  (some? sync-dir)})]
     (fn [_]
       {:status  200
        :headers {"Content-Type" "application/transit+json"}
@@ -443,7 +443,7 @@
                           :names         names
                           :release?      (boolean release?)
                           :podcastindex? (some? podcastindex)
-                          :sync?         (some? sync-dir)}}
+                          :sync-folder?  (some? sync-dir)}}
                  (str "The app is on http://localhost:" port "/"
                       (when release? ", as a release build")
                       (when podcastindex ", with the Podcast Index")

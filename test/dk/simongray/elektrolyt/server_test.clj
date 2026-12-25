@@ -151,12 +151,12 @@
     (let [{:keys [status headers body]} (response-for connector :get "/api/server")]
       (is (= 200 status))
       (is (= "application/transit+json" (get headers "Content-Type")))
-      (is (= {:podcastindex? false :sync? false} (read-transit body)))))
+      (is (= {:podcastindex? false :sync-folder? false} (read-transit body)))))
   (testing "and the server signs for the Podcast Index with its credentials"
     (let [signing (server/connector {:port         8400
                                      :client-dir   "public"
                                      :podcastindex {:key "K" :secret "S"}})]
-      (is (= {:podcastindex? true :sync? false}
+      (is (= {:podcastindex? true :sync-folder? false}
              (read-transit (:body (response-for signing :get "/api/server"))))))))
 
 (deftest secrets-test
@@ -255,7 +255,7 @@
         dav     (webdav/store "http://localhost:8400/dav/")]
     (try
       (testing "the server says that it keeps a sync folder"
-        (is (true? (:sync? (read-transit (:body (response-for syncing :get "/api/server")))))))
+        (is (true? (:sync-folder? (read-transit (:body (response-for syncing :get "/api/server")))))))
       (testing "which like-minded's WebDAV store reads and writes"
         (with-redefs [http/send! (through syncing)]
           (let [{:keys [ok? checks]} (store/check! dav)]

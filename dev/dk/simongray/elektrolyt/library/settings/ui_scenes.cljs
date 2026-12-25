@@ -33,13 +33,13 @@
 (defscene with-a-sync-folder
   "The Sync group where the server keeps a sync folder, in a browser that
   has synced."
-  (ui/page (settings-page {:server  {:sync? true}
+  (ui/page (settings-page {:server  {:sync-folder? true}
                            :library (assoc lib :sync {:at (js/Date. 2026 11 25 14 32) :failures 0})
                            :storage {:supported? true :persisted? true :usage 12345678}})))
 
 (defscene after-a-sync-that-failed
   "The Sync group once a sync that the listener asked for has failed."
-  (ui/page (settings-page {:server          {:sync? true}
+  (ui/page (settings-page {:server          {:sync-folder? true}
                            :library         (assoc lib :sync {:at (js/Date. 2026 11 25 14 32) :failures 1})
                            :settings-status {:group :sync :text "Couldn't sync."}
                            :storage         {:supported? true :persisted? true :usage 12345678}})))
