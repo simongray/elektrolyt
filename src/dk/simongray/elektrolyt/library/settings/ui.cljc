@@ -5,7 +5,8 @@
   Microsoft and GNOME.
   https://www.nngroup.com/articles/toggle-switch-guidelines/
   https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings"
-  (:require [dk.simongray.elektrolyt.library.saves.ui :as saves-ui]
+  (:require [dk.simongray.elektrolyt.library.devices :as devices]
+            [dk.simongray.elektrolyt.library.saves.ui :as saves-ui]
             [dk.simongray.elektrolyt.library.settings :as settings]
             [dk.simongray.elektrolyt.player :as player]
             [dk.simongray.elektrolyt.search :as search]
@@ -15,7 +16,8 @@
             [dk.simongray.elektrolyt.ui.routes :as routes]
             [dk.simongray.elektrolyt.ui.rows :as rows]
             [dk.simongray.elektrolyt.ui.setting :as setting]
-            [dk.simongray.elektrolyt.ui.text :as text]))
+            [dk.simongray.elektrolyt.ui.text :as text]
+            [dk.simongray.elektrolyt.ui.time :as time-ui]))
 
 ;; WCAG 2.2, SC 4.1.3 Status Messages: the outcome of an action that the
 ;; page doesn't otherwise show, in a status line under the group's rows.
@@ -200,6 +202,41 @@
                      "Export" [:span.visually-hidden " as OPML"]]))
    (status state :subscriptions)))
 
+(defn last-synced
+  "What the Sync group says of the `last-sync`, as devices/last-sync has
+  it: when this browser last synced, or that it couldn't."
+  [{:keys [at failed?] :as last-sync}]
+  (let [at-time (when at
+                  [:time {:datetime (time-ui/date-attribute at)}
+                   (time-ui/date-text at) " at " (time-ui/time-text at)])]
+    (cond
+      (nil? last-sync) "This browser hasn't synced yet."
+      failed?          (list "This browser couldn't sync on " at-time
+                             ". It tries again by itself.")
+      :else            (list "This browser last synced on " at-time "."))))
+
+;; Firefox's settings have the same pair: its sync runs by itself at
+;; intervals, and a Sync now button runs one at once
+;; https://support.mozilla.org/en-US/kb/how-do-i-set-sync-my-computer
+(defn syncing
+  "The sync of this browser with the listener's other devices in `state`:
+  when it last synced and a button that syncs it now, or nil where the
+  app's server keeps no sync folder."
+  [state]
+  (when (devices/offered? state)
+    (setting/group
+     :sync "Sync"
+     [:p "Your subscriptions, queue, play progress and most settings follow "
+      "you to the other browsers that open the app on this server."]
+     (setting/rows
+      (setting/action "sync-now" "Sync with your other devices"
+                      (last-synced (devices/last-sync state))
+                      [controls-ui/button {:icon             icons/arrows-clockwise
+                                           :aria-describedby (setting/hint-id "sync-now")
+                                           :on               {:click [[:library/sync]]}}
+                       "Sync now"]))
+     (status state :sync))))
+
 ;; Storage Standard, sections 7.1 and 8: a browser can clear a site's
 ;; storage when the device runs low, unless the site asks it to persist
 ;; https://storage.spec.whatwg.org/#persistence
@@ -257,4 +294,5 @@
     (search-directories state)
     (special state)
     (subscriptions state)
+    (syncing state)
     (this-browser state)]])

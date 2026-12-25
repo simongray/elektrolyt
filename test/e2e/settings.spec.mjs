@@ -151,6 +151,12 @@ test('a link to a group of the settings shows it at the top, from another page a
   expect(Math.abs((await landing(heading)).below)).toBeLessThan(1);
 });
 
+test('the Sync group is left out where the server keeps no sync folder', async ({ page }) => {
+  await page.goto('/settings');
+  await expect(page.getByRole('group', { name: 'This browser' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Sync' })).toHaveCount(0);
+});
+
 /** The colour scheme that the page of `page` is in. */
 function scheme(page) {
   return page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);

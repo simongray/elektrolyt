@@ -75,6 +75,13 @@ test('a second device takes up what the first subscribed to, queued and played',
     expect(await position(page)).toBeLessThan(30);
   }
 
+  // Settings says when this browser last synced, and syncs it at a press
+  await page.goto(`${origin}/settings`);
+  const group = page.getByRole('group', { name: 'Sync' });
+  await expect(group.getByText(/^This browser last synced on /)).toBeVisible();
+  await group.getByRole('button', { name: 'Sync now' }).click();
+  await expect(group.getByRole('status')).toHaveText('Synced.');
+
   expect(errors, 'the errors that the second device threw').toEqual([]);
   await context.close();
 });

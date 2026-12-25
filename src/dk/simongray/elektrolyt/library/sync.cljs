@@ -12,6 +12,7 @@
   (:require [dk.simongray.like-minded.store.webdav :as webdav]
             [dk.simongray.podcast.app.library :as library]
             [dk.simongray.elektrolyt.library :as app-library]
+            [dk.simongray.elektrolyt.library.devices :as devices]
             [dk.simongray.elektrolyt.library.refresh :as refresh]
             [dk.simongray.elektrolyt.player :as player]
             [dk.simongray.elektrolyt.player.audio :as audio]
@@ -30,9 +31,9 @@
 (defn ready?
   "Whether the library in `state` can sync now: the server keeps a sync
   folder, and nothing plays, in this tab or in another."
-  [{:keys [library server player] :as state}]
+  [{:keys [library player] :as state}]
   (boolean (and library
-                (:sync? server)
+                (devices/offered? state)
                 (not (player/playing player (player/shown-id player))))))
 
 (defn next-one
@@ -72,37 +73,63 @@
 
 (defn finished!
   "Merge `synced`, what a sync gave, into the library in `store`, and log a
-  backend that failed. After a failure the next sync comes later, by
-  like-minded's waits. A sync that made way for another tab's sync changes
-  nothing, so that this tab tries again."
+  backend that failed. It returns how the sync went: :synced, :failed, or
+  :busy for one that made way for another tab's sync, which changes
+  nothing, so that this tab tries again. After a failure the next sync
+  comes later, by like-minded's waits."
   [store {:keys [library report] :as synced}]
-  (let [found (set (map :id report))]
-    (when (found :sync/backend-failed)
+  (let [found   (set (map :id report))
+        failed? (found :sync/backend-failed)]
+    (when failed?
       (tel/log! {:level :warn :id :library/sync-failed :data {:report report}}
                 "The library didn't sync"))
-    (when-not (found :sync/overlapping-step)
-      (merged! store library))))
+    (if (found :sync/overlapping-step)
+      :busy
+      (do (merged! store library)
+          (if failed? :failed :synced)))))
 
 ;; podcast-clj's guide, Sync the listeners of a website: the other devices
 ;; get only what the browser has stored, whose stamps are in order
 ;; https://github.com/simongray/podcast-clj/blob/master/doc/building-an-app.md#sync-the-listeners-of-a-website
 (defn sync!
   "A promise of syncing the library in `store` with the listener's other
-  devices, or of this tab's sync under way, or nil while it can't sync."
+  devices, or of this tab's sync under way, which resolves to how it
+  went, as finished! has it. It's nil while the library can't sync, which
+  includes while an episode plays, unless the listener `asked?`."
+  ([store]
+   (sync! store false))
+  ([store asked?]
+   (let [state @store]
+     (when (if asked?
+             (and (:library state) (devices/offered? state))
+             (ready? state))
+       (or @running
+           (reset! running
+                   (-> (app-library/caught-up! store)
+                       (.then #(app-library/save! store))
+                       (.then #(library/sync! (:library @app-library/known) (backends)))
+                       (.then (fn [synced]
+                                (let [outcome (finished! store synced)]
+                                  (schedule! store)
+                                  (refresh/refresh-if-due! store)
+                                  outcome)))
+                       (.catch (fn [e]
+                                 (tel/log! {:level :error :id :library/sync-failed :error e}
+                                           "The library didn't sync")
+                                 :failed))
+                       (.finally #(reset! running nil)))))))))
+
+;; WCAG 2.2, SC 4.1.3 Status Messages. A sync that runs by itself says
+;; nothing.
+;; https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html
+(defn asked!
+  "Sync the library in `store` since the listener asked, also while an
+  episode plays, and say how it goes in the status line of the Sync group
+  in Settings."
   [store]
-  (when (ready? @store)
-    (or @running
-        (reset! running
-                (-> (app-library/caught-up! store)
-                    (.then #(app-library/save! store))
-                    (.then #(library/sync! (:library @app-library/known) (backends)))
-                    (.then (fn [synced]
-                             (finished! store synced)
-                             (schedule! store)
-                             (refresh/refresh-if-due! store)))
-                    (.catch #(tel/log! {:level :error :id :library/sync-failed :error %}
-                                       "The library didn't sync"))
-                    (.finally #(reset! running nil)))))))
+  (let [said #(swap! store assoc :settings-status {:group :sync :text (devices/status-text %)})]
+    (said :syncing)
+    (.then (js/Promise.resolve (sync! store true)) said)))
 
 (defn sync-if-due!
   "Sync the library in `store` if it's due, or else wait until it is."
