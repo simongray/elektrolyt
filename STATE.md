@@ -36,11 +36,11 @@ as long as the tab.
 | `:colors` | The colours of artwork, by URL | `ui.artwork.colors` | `ui.colors`, the views | Clear cache |
 | `:refresh-status` | The refresh under way, and what the last one found, or when it failed or found another tab refreshing, which holds back the next | `library.refresh` | `library.refresh`, `library.ui` | Overwritten |
 | `:route` | The page | `ui.routes`, at each navigation | `ui`, `show`, `ui.colors` | Overwritten |
-| `:server` | What the app's server offers | `elektrolyt`, once | `search`, `library.settings.ui`, `library.sync` | Never |
+| `:server` | What the app's server offers | `elektrolyt`, once | `search`, `library.settings.ui`, `library.devices`, for `library.sync` | Never |
 | `:announcement`, `:announcements` | The last status message for a screen reader, and how many there were, which makes each a new element so that a repeat is heard too | `library.changes`, `show`, `show.feeds`, `library.refresh`, `show.subscription`, `library.saves`, `library.settings`, `library.opml`, through `ui.announcement/announced` but for `show`'s count of episodes | `ui` | Overwritten |
 | `:queue-undo`, `:inbox-undo`, `:played-undo` | The last change of the queue, the inbox or the played marks that can be undone, which undoes only what's still as it left it | `library.changes`, through `library.queue`, `library.inbox` and `library.played` | `library.queue`, `library.inbox`, `library.played`, the views, which offer it while there's something to put back | This tab's next change |
 | `:subscribing`, `:unsubscribing`, `:subscribe-errors` | The subscriptions under way, the unsubscriptions until the library lets the show go, a frame later, and the subscriptions that failed, by URL | `show.subscription` | `ui.subscription` | Per URL, once it's done |
-| `:settings-status` | The last outcome on Settings | `elektrolyt`, `library.settings`, `library.opml` | `library.settings.ui` | Overwritten |
+| `:settings-status` | The last outcome on Settings, e.g. of a sync that the listener asked for | `elektrolyt`, `library.settings`, `library.opml`, `library.sync` | `library.settings.ui` | Overwritten |
 | `:storage` | How the browser keeps the site's storage | `library/check-storage!` | `library.settings.ui` | At each check |
 | `:save-status` | While this tab's writes fail: when the oldest change that waits was made, how many writes in a row failed and why, which holds back the next try | `library`, through `library.saves` | `library`, `library.saves.ui`, for `ui` and `library.settings.ui` | Once a write goes through |
 | `:library-view` | The Library page's order and layout | `elektrolyt` | `library.shows`, `library.ui` | Never |

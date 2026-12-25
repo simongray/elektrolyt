@@ -28,6 +28,28 @@
     (is (= (count found) (count (distinct found)))
         "so that each label names its own control, e.g. Contrast, apart from the heading of its group")))
 
+(deftest the-sync-group
+  (let [state  {:library inbox-test/lib :server {:sync? true}}
+        at     #?(:clj (java.util.Date. 1000000) :cljs (js/Date. 1000000))
+        synced #(assoc-in state [:library :sync] {:at at :failures %})
+        hint   #(text-of (by-id (settings-ui/syncing %) :p "sync-now-hint"))]
+    (is (nil? (settings-ui/syncing {:library inbox-test/lib}))
+        "is there only where the server keeps a sync folder")
+    (is (= ["Subscriptions" "Sync" "This browser"]
+           (take-last 3 (map text-of (elements :h2 (settings-ui/content state)))))
+        "after the subscriptions, which it carries")
+    (is (= "This browser hasn't synced yet." (hint state)))
+    (is (re-find #"^This browser last synced on .+ at .+\.$" (hint (synced 0))))
+    (is (re-find #"^This browser couldn't sync on .+ at .+\. It tries again by itself\.$"
+                 (hint (synced 1))))
+    (is (= 1 (count (elements :time (settings-ui/syncing (synced 0)))))
+        "with the time in a time element")
+    (testing "a sync that the listener asked for says how it stands in the group's status line"
+      (is (= "Syncing…"
+             (text-of (elements :p.settings-status
+                                (settings-ui/syncing
+                                 (assoc state :settings-status {:group :sync :text "Syncing…"})))))))))
+
 (deftest e-paper-has-the-paper's-choice-alone
   (let [x (settings-ui/appearance {:library inbox-test/lib :paper? true})]
     (is (= "paper" (chosen x "paper")))

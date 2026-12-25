@@ -345,6 +345,11 @@
              #(when (:error %)
                 (swap! store saves/tried-again before))))))
 
+;; The listener's Sync now
+(nxr/register-effect! :library/sync
+  (fn [_ store]
+    (sync/asked! store)))
+
 (nxr/register-effect! :page/reload
   (fn [_ _]
     (runtime/reload!)))
