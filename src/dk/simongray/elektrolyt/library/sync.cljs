@@ -62,8 +62,13 @@
   made
   (atom nil))
 
+(defonce ^{:doc "The promise of this tab reading again how the browser
+  syncs, e.g. when the page is shown, or nil. A sync waits for it."}
+  settling
+  (atom nil))
+
 (defn plain-store
-  "The document store for `way`, a map from devices/way, which reads and
+  "The document store for `way`, a map from devices/way. It reads and
   writes the documents as they are, sealed or not."
   [{:keys [kind path url username password handle] :as way}]
   (case kind
@@ -77,8 +82,8 @@
 ;; playing documents. The store saves each listing, so that reading the
 ;; playing documents takes no second one.
 ;;
-;; The encrypting store derives a key with PBKDF2 for each salt that it
-;; meets, over 600,000 iterations, and caches it. A store made anew for
+;; The encrypting store derives a key with PBKDF2 for each salt in the
+;; documents, over 600,000 iterations, and caches it. A store made anew for
 ;; each write would derive its key every time, e.g. every few seconds
 ;; while an episode plays, so the store is kept until the way changes.
 ;; https://github.com/simongray/like-minded/blob/master/doc/reference.md#the-encrypted-envelope
@@ -131,10 +136,11 @@
 ;; for a developer. So the first sealed document of another device is
 ;; fetched as it is and tried with the passphrase.
 (defn seal-of
-  "Check `passphrase` against the sealed documents among `names` in the
-  store for `way`, a map from devices/way. Returns a promise of :needed if
-  one is sealed and `passphrase` is nil, of :wrong if `passphrase` doesn't
-  open it, and of nil if it does or no document is sealed."
+  "Check `passphrase` against the first sealed document among `names` in
+  the store for `way`, a map from devices/way. Returns a promise of
+  :needed if one is sealed and `passphrase` is nil, of :wrong if
+  `passphrase` doesn't open it, and of nil if it does or no document is
+  sealed."
   [way passphrase names]
   (let [{:keys [fetch]} (plain-store way)
         sealed (fn sealed [[name & more]]
@@ -389,26 +395,35 @@
 ;; Only the stored library is synced, since its timestamps are in order.
 ;; See Sync the listeners of a website in podcast-clj's guide.
 ;; https://github.com/simongray/podcast-clj/blob/master/doc/building-an-app.md#sync-the-listeners-of-a-website
+;;
+;; Another tab may have changed how the browser syncs while this one was
+;; hidden, e.g. sealed the documents. A sync through the old way would
+;; then write what the listener just hid. So a sync waits until the tab
+;; has read the way again, and takes the way from the store only then.
 (defn sync!
   "Sync the library in `store` with the listener's other devices. Returns
   a promise of the outcome (see finished!), which is the running sync's
   promise if this tab is syncing already, or nil if the library can't
-  sync. A running pull finishes first, since a device runs one step at a
-  time."
+  sync. The promise resolves to nil if the library can no longer sync by
+  the time the sync would start.
+
+  A running pull finishes first, since a device runs one step at a time."
   [store]
-  (let [state @store]
-    (when (ready? state)
-      (or @running
-          ;; naming the browser changes the store, whose watch then asks
-          ;; for a sync, so this sync has to be running before that
-          (reset! running
-                  (-> (js/Promise.resolve @pulling)
-                      (.then #(named! store))
-                      (.then #(app-library/caught-up! store))
-                      (.then #(app-library/save! store))
-                      (.then #(library/sync! (:library @app-library/known)
-                                             [(backend (devices/way state))]))
-                      (.then (fn [synced]
+  (when (ready? @store)
+    (or @running
+        ;; naming the browser changes the store, whose watch then asks for
+        ;; a sync, so this sync has to be running before that
+        (reset! running
+                (-> (js/Promise.all #js [@pulling @settling])
+                    (.then #(named! store))
+                    (.then #(app-library/caught-up! store))
+                    (.then #(app-library/save! store))
+                    (.then #(let [state @store]
+                              (when (ready? state)
+                                (library/sync! (:library @app-library/known)
+                                               [(backend (devices/way state))]))))
+                    (.then (fn [synced]
+                             (when synced
                                (let [outcome (finished! store synced)]
                                  (when (= :failed outcome)
                                    (check-permission! store))
@@ -416,12 +431,12 @@
                                  (played-elsewhere! store)
                                  (schedule-pull! store)
                                  (refresh/refresh-if-due! store)
-                                 outcome)))
-                      (.catch (fn [e]
-                                (tel/log! {:level :error :id :library/sync-failed :error e}
-                                          "The library didn't sync")
-                                :failed))
-                      (.finally #(reset! running nil))))))))
+                                 outcome))))
+                    (.catch (fn [e]
+                              (tel/log! {:level :error :id :library/sync-failed :error e}
+                                        "The library didn't sync")
+                              :failed))
+                    (.finally #(reset! running nil)))))))
 
 ;; WCAG 2.2, SC 4.1.3 Status Messages. Only a sync that the listener asked
 ;; for reports its status.

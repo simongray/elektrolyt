@@ -1,7 +1,7 @@
 // The server as a device of the listener: it serves the gpodder API over the
 // sync folder, so that another podcast app gets what a browser synced.
 
-import { test, expect, feedUrl, showPath, showTitle, subscribed } from './fixtures.mjs';
+import { test, expect, feedUrl, showPath, showTitle, subscribed, syncGroup } from './fixtures.mjs';
 
 test('another podcast app gets the subscriptions from the server', async ({ page, request }, testInfo) => {
   const origin = `http://localhost:${JSON.parse(process.env.E2E_DEVICE_PORTS)[testInfo.project.name]}`;
@@ -19,7 +19,7 @@ test('another podcast app gets the subscriptions from the server', async ({ page
   await page.getByRole('main').getByRole('button', { name: `Subscribe to ${showTitle}` }).click();
   await subscribed(page);
   await page.goto(`${origin}/settings`);
-  const group = page.getByRole('group', { name: 'Sync' });
+  const group = syncGroup(page);
   await expect(group.getByText('Other podcast apps')).toBeVisible();
   await group.getByRole('button', { name: 'Sync now' }).click();
   await expect(group.getByRole('status')).toHaveText('Synced.');
@@ -27,7 +27,8 @@ test('another podcast app gets the subscriptions from the server', async ({ page
   // an app that syncs with gpodder.net asks the server, and gets the show
   expect((await api('subscriptions/anyone/phone.json?since=0')).add).toContain(feedUrl);
 
-  // and the server's two devices are among the browser's
+  // and the server's two devices are among the browser's, which can't remove them
   await group.getByRole('button', { name: 'Sync now' }).click();
-  await expect(group.getByRole('button', { name: "Remove Elektrolyt's server, for gpodder apps" })).toBeVisible();
+  await expect(group.getByText("Elektrolyt's server, for gpodder apps")).toBeVisible();
+  await expect(group.getByRole('button', { name: /^Remove / })).toHaveCount(0);
 });

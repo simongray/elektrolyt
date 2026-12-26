@@ -7,12 +7,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test, expect, navLink, serve, showPath, showTitle, subscribed } from './fixtures.mjs';
-
-/** The Sync group of Settings in the `page`. */
-function syncGroup(page) {
-  return page.getByRole('group', { name: 'Sync' });
-}
+import { test, expect, navLink, serve, showPath, showTitle, subscribed, syncGroup } from './fixtures.mjs';
 
 /** Subscribe to the show in the `page`, and wait for the subscription's save. */
 async function subscribe(page, origin = '') {

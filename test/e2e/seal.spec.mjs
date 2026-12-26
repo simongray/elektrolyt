@@ -5,14 +5,9 @@
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test, expect, navLink, serve, showPath, showTitle, subscribed } from './fixtures.mjs';
+import { test, expect, navLink, serve, showPath, showTitle, subscribed, syncGroup } from './fixtures.mjs';
 
 const passphrase = 'correct horse battery staple';
-
-/** The Sync group of Settings in the `page`. */
-function syncGroup(page) {
-  return page.getByRole('group', { name: 'Sync' });
-}
 
 test('a passphrase seals the documents, and another device reads them once it has it', async ({ page, browser, show, request }, testInfo) => {
   test.setTimeout(120_000);
@@ -54,13 +49,13 @@ test('a passphrase seals the documents, and another device reads them once it ha
   await other.goto(`${origin}/settings`);
   const there = syncGroup(other);
   await there.getByRole('button', { name: 'Sync now' }).click();
-  await expect(there.getByText('The documents there are sealed. Enter their passphrase to read them.')).toBeVisible();
+  await expect(there.getByText("Your other devices' documents are sealed. Enter their passphrase to read them.")).toBeVisible();
   await expect(there.getByRole('button', { name: /^Remove / })).toHaveCount(0);
 
   // another passphrase is refused before anything is written with it
   await there.getByLabel('Passphrase').fill('not the passphrase');
   await there.getByRole('button', { name: 'Seal' }).click();
-  await expect(there.getByRole('status')).toHaveText("That passphrase doesn't open the documents there.");
+  await expect(there.getByRole('status')).toHaveText("That passphrase doesn't open your other devices' documents.");
   await expect(there.getByRole('button', { name: 'Unseal' })).toHaveCount(0);
 
   // with the right one, it has the first device and its show

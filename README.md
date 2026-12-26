@@ -123,8 +123,10 @@ so that AntennaPod, Kasts and other apps that sync with gpodder.net share
 your subscriptions and play progress. Give such an app the server's
 address as its sync server, with any user name and password. The server
 reads your profile to do this, where it otherwise only keeps the
-documents, and it can't read sealed ones, so a passphrase and the gpodder
-API don't go together. A browser still fetches its own feeds. The image's
+documents. It can't read sealed ones, so a passphrase and the gpodder
+API don't go together: where the server finds sealed documents, it
+removes what it wrote and saved for that folder and stops being a device
+there. A browser still fetches its own feeds. The image's
 heap of 320 MB was sized without this device and isn't measured with it,
 so give the server more with `JDK_JAVA_OPTIONS` if it runs out.
 
@@ -189,9 +191,11 @@ Settings:
 A passphrase seals the documents, whichever way the browser syncs, so
 that whoever keeps the folder holds only ciphertext. Enter the same one
 in each browser, under Sync in Settings. It stays in that browser, and
-nobody can recover it. The names of the documents stay readable, and the
-folder gets no `subscriptions.opml` while its documents are sealed. A
-browser can seal only on a page served over HTTPS or from localhost.
+nobody can recover it: if you lose it, delete the sealed documents from
+the folder and seal again. The names of the documents stay readable. A
+browser that has the passphrase writes no `subscriptions.opml`, and
+sealing removes the one that's there. A browser can seal only on a page
+served over HTTPS or from localhost.
 
 Each browser keeps its own choice, and your devices meet where they sync
 the same way. What a device plays shows on the others only through a

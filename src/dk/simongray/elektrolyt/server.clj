@@ -36,7 +36,7 @@
   (:import [java.io ByteArrayOutputStream]
            [java.nio.file Files LinkOption]
            [java.security MessageDigest]
-           [java.util HexFormat]
+           [java.util HexFormat Locale]
            [java.util.concurrent Semaphore TimeUnit]))
 
 (defn refused
@@ -66,13 +66,16 @@
 ;; something in a path is encoded.
 ;; https://tailscale.com/kb/1312/serve#identity-headers
 (defn listener-folder
-  "The name of the sync folder of the listener `s`, the name that the
-  proxy's header gave, or nil if `s` is blank or too long for a file
-  name. It's `s` in lower case with every byte but a-z, 0-9, @, ., _ and
-  - percent-encoded, and a leading dot encoded too, so that two listeners
-  never share a folder and no name leads out of the sync folder."
+  "The name of the sync folder of the listener whom the proxy's header
+  names `s`, or nil if `s` is blank or too long for a file name.
+
+  The folder's name is `s` in lower case, with every byte percent-encoded
+  that isn't a letter a to z, a digit, or one of the four characters in
+  \"@._-\", and with a leading dot encoded too. So no name leads out of
+  the sync folder, and two names share a folder only if they differ in
+  nothing but their case."
   [s]
-  (when-let [s (some-> s str/trim str/lower-case not-empty)]
+  (when-let [s (some-> s str/trim (.toLowerCase Locale/ROOT) not-empty)]
     (let [encoded (->> (.getBytes ^String s "UTF-8")
                        (map (fn [b]
                               (let [c (char (bit-and b 0xff))]
@@ -90,9 +93,9 @@
 ;; the page gets from /api/server, and a request for another listener's
 ;; address is refused. The address has a hash, so that no name is in it.
 (defn folder-token
-  "The part of the address of the sync folder named `folder` that tells
-  it from the other listeners': the start of the SHA-256 of the name, in
-  hex."
+  "The start of the SHA-256 of the name `folder` of a listener's sync
+  folder, in hex. It's the part of the folder's address that differs from
+  one listener to the next."
   [folder]
   (-> (MessageDigest/getInstance "SHA-256")
       (.digest (.getBytes ^String folder "UTF-8"))
@@ -132,8 +135,8 @@
   "An interceptor that rewrites a path that ends in a slash to its
   folder's index.html, so that the content type comes from the file name.
   It rewrites /dav/, the sync folder, to /dav instead, since the router
-  doesn't match a trailing slash, and leaves a listener's folder below
-  /dav/ as it is."
+  doesn't match a trailing slash, and leaves every path below /dav/ as it
+  is, e.g. a listener's folder."
   (interceptor/interceptor
    {:name  ::folders
     :enter (fn [context]
@@ -379,31 +382,44 @@
        :path   (str "/dav/" (folder-token folder) "/")})))
 
 (defn server-info
-  "The handler of what the server offers the app, as transit, given the
-  Podcast Index credentials `podcastindex`, the sync folder `sync-dir` and
-  the header `listener-header` that names the listener, each of which can
-  be nil, and whether the server is a `device?` of the listener.
+  "The handler of what the server offers the app, as transit. It's made
+  from the Podcast Index credentials `podcastindex`, the sync folder
+  `sync-dir`, the header `listener-header` that names the listener, and
+  `devices`, the registry of the server's own devices. Each can be nil.
 
   - :podcastindex?, whether it can sign requests to the Podcast Index
   - :sync-folder?, whether it keeps a sync folder for whoever asks
-  - :listener and :sync-path, the listener's name and the address of
-    their sync folder, where the server tells its listeners apart
-  - :gpodder?, whether it serves the gpodder API over that folder"
-  [podcastindex sync-dir listener-header device?]
+  - :listeners?, whether it keeps a sync folder for each listener
+  - :listener and :sync-path, the name of the listener who asks and the
+    address of their sync folder, on such a server
+  - :gpodder?, whether it serves the gpodder API over that folder, and
+    :own-devices, the ids of the server's own two devices there"
+  [podcastindex sync-dir listener-header devices]
   (fn [request]
-    (let [{:keys [name path]} (when listener-header
-                                (listener request listener-header))
-          folder?             (boolean (and sync-dir
-                                            (or name (not listener-header))))]
+    (let [{:keys [name path folder]} (when listener-header
+                                       (listener request listener-header))
+          folder  (cond
+                    (nil? sync-dir)       nil
+                    (nil? listener-header) ""
+                    :else                 folder)
+          ;; no device for a folder with sealed documents
+          device? (try
+                    (some? (and devices folder (device/device! devices folder)))
+                    (catch Exception e
+                      (tel/log! {:level :warn :id :device/unavailable :error e}
+                                "The server's device couldn't be made")
+                      false))]
       {:status  200
        ;; never one listener's answer for another
        :headers {"Content-Type"  "application/transit+json"
                  "Cache-Control" "no-store"}
        :body    (transit-json
                  (cond-> {:podcastindex? (some? podcastindex)
-                          :sync-folder?  folder?}
-                   (and sync-dir name)    (assoc :listener name :sync-path path)
-                   (and folder? device?)  (assoc :gpodder? true)))})))
+                          :sync-folder?  (some? folder)}
+                   listener-header     (assoc :listeners? true)
+                   (and folder name)   (assoc :listener name :sync-path path)
+                   device?             (assoc :gpodder?    true
+                                              :own-devices (set (vals (device/ids folder))))))})))
 
 (defn sync-folders
   "The WebDAV handler of the sync folders in `sync-dir`, one for each
@@ -420,12 +436,17 @@
 
 (defn routes
   "The routes of the proxy, the thumbnails of artwork and /api/server,
-  with the Podcast Index credentials `podcastindex`, or nil, and the
-  thumbnails kept in `artwork-dir`. With a `sync-dir`, the routes of /dav/
-  serve that folder's documents over WebDAV as well, or with a
-  `listener-header`, a folder inside it for each listener. With `devices`,
-  the registry of the server's own devices, the routes of /api/2/ serve
-  the gpodder API.
+  made from `podcastindex`, `artwork-dir`, `sync-dir`, `listener-header`
+  and `devices`, each of which can be nil.
+
+  - `podcastindex`, the credentials of the Podcast Index
+  - `artwork-dir`, the folder where the thumbnails are kept
+  - `sync-dir`, the sync folder, which the routes of /dav/ then serve
+    over WebDAV
+  - `listener-header`, the header that names the listener, so that /dav/
+    serves a folder inside the sync folder for each one
+  - `devices`, the registry of the server's own devices, so that the
+    routes of /api/2/ serve the gpodder API
 
   The proxy holds up to four bodies of 32 MB at once, and the thumbnails'
   handler four artworks of up to 20 MB, of which it decodes two, each into
@@ -455,7 +476,7 @@
     (cond-> #{["/proxy" :any proxy :route-name ::proxy]
               ["/artwork" :any thumbnails :route-name ::artwork]
               ["/api/server" :get (server-info podcastindex sync-dir listener-header
-                                               (some? devices))
+                                               devices)
                :route-name ::server-info]}
       dav     (conj ["/dav" :any dav :route-name ::sync-folder]
                     ["/dav/*path" :any dav :route-name ::sync-document])
@@ -505,8 +526,8 @@
         (jetty/create-connector nil))))
 
 (defonce ^{:doc "The running server, or nil when stopped: a map of its
-  :connector and, where it's a device of the listener, the executor that
-  runs the device's :steps."}
+  :connector and of :steps, the executor that steps its devices, which is
+  nil for a server that's no device."}
   server
   (atom nil))
 
@@ -599,7 +620,8 @@
   - ELEKTROLYT_PORT, its port, 8400 by default
   - ELEKTROLYT_HOST, the address that it listens on, localhost by default
   - ELEKTROLYT_LISTENER_HEADER, the header in which a proxy in front
-    names the listener, e.g. Tailscale-User-Login, for a sync folder each
+    names the listener, e.g. Tailscale-User-Login, so that each listener
+    gets a sync folder
   - ELEKTROLYT_DEVICE, true for a server that syncs as a device of the
     listener and serves the gpodder API, with its feeds in .cache/device"
   [env]

@@ -126,6 +126,11 @@ export function stored(page) {
   return read(page, 'dk.simongray.elektrolyt.library');
 }
 
+/** The Sync group of Settings in the `page`. */
+export function syncGroup(page) {
+  return page.getByRole('group', { name: 'Sync' });
+}
+
 /**
  * Wait until the library that the `page` keeps is saved with the show. A
  * page that loads right after Subscribe can go before the save, and then

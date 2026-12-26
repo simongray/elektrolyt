@@ -1,44 +1,45 @@
 (ns dk.simongray.elektrolyt.library.scope
   "Which of this browser's libraries is in use.
 
-  A server that tells its listeners apart names the one who asks, in the
-  :listener of /api/server. Each listener then has a library of their own
-  in this browser. The names of its databases and of its device id end in
-  a suffix, the scope. The first listener that the browser meets keeps the
-  names without a suffix, so that the library that was already there stays
-  theirs.
+  A server that keeps a sync folder for each listener gives every folder
+  an address of its own, the :sync-path of /api/server. The browser keeps
+  a library for each such folder. The names of the library's databases,
+  channels and device id end in a suffix, the scope. The first folder has
+  the names without a suffix, so a library that was there before the
+  server told its listeners apart becomes that listener's.
 
-  The scope is read once, when the page loads. When the server names
-  another listener, the page stores the name and loads again."
+  The scope is read once, when the page loads. When the server answers
+  with another folder, the page stores that and loads again."
   (:require [dk.simongray.elektrolyt.runtime.local :as local]))
 
-(def listener-key
-  "The localStorage key of the name of the listener whose library is in
-  use."
-  "dk.simongray.elektrolyt.listener")
+(def folder-key
+  "The localStorage key of the address of the sync folder whose library is
+  in use."
+  "dk.simongray.elektrolyt.folder")
 
 (def scopes-key
-  "The localStorage key of the scope of each listener that this browser
-  has met, a map as EDN."
+  "The localStorage key of the scope of each sync folder that this browser
+  has a library for, a map as EDN."
   "dk.simongray.elektrolyt.scopes")
 
 (defn scope-of
-  "The scope of `listener`, a name or nil for nobody, given the `scopes`
-  that the browser has assigned so far, a map of name to scope. A listener
-  without one gets the empty scope if they're the first, and otherwise a
-  scope made from the `fresh` id."
-  [scopes listener fresh]
+  "The scope of the sync folder at `path`, given the `scopes` assigned so
+  far, a map of path to scope, and an id `fresh` to make a new scope from.
+  A folder without a scope gets the empty one if none is assigned yet, and
+  a new one otherwise. A nil `path`, from a server with one folder for
+  everyone, has the empty scope."
+  [scopes path fresh]
   (cond
-    (nil? listener)             ""
-    (contains? scopes listener) (get scopes listener)
-    (empty? scopes)             ""
-    :else                       (str "." fresh)))
+    (nil? path)             ""
+    (contains? scopes path) (get scopes path)
+    (empty? scopes)         ""
+    :else                   (str "." fresh)))
 
 (defn stored-scope
-  "The scope of the listener that this browser has stored as the one in
+  "The scope of the sync folder that this browser has stored as the one in
   use."
   []
-  (get (local/stored-edn scopes-key) (local/stored listener-key) ""))
+  (get (local/stored-edn scopes-key) (local/stored folder-key) ""))
 
 ;; A web worker has no localStorage, so the page passes its scope to the
 ;; worker as the worker's name
@@ -49,24 +50,27 @@
     (or (some-> js/globalThis .-name) "")))
 
 (defn scoped
-  "The `name` of a database or of a key, with the scope of the library in
-  use at its end."
+  "The `name` of a database, a channel or a key, with the scope of the
+  library in use at its end."
   [name]
   (str name current))
 
+;; A browser that can't read or write localStorage would put every
+;; listener in one library, which must never sync into another's folder
 (defn switched!
-  "Store `listener`, the name that the server gave whoever uses this
-  browser, or nil for nobody, as the one in use. Returns :reload if their
-  library isn't the one that the page has loaded, :stuck if it isn't and
-  the browser couldn't store the change either, and nil if it is."
-  [listener]
+  "Store the sync folder at `path` as the one whose library is in use, or
+  no folder with nil. Returns :reload if the page has another library
+  loaded, :stuck if it has and the browser didn't store the change, and
+  nil if the page has the right one."
+  [path]
   (let [scopes (or (local/stored-edn scopes-key) {})
-        scope  (scope-of scopes listener (subs (str (random-uuid)) 0 8))]
-    (if listener
-      (do (local/store-edn! scopes-key (assoc scopes listener scope))
-          (local/store! listener-key listener))
-      (local/forget! listener-key))
+        scope  (scope-of scopes path (subs (str (random-uuid)) 0 8))]
+    (if path
+      (do (local/store-edn! scopes-key (assoc scopes path scope))
+          (local/store! folder-key path))
+      (local/forget! folder-key))
     (cond
-      (= scope current)        nil
-      (= scope (stored-scope)) :reload
-      :else                    :stuck)))
+      (not= path (local/stored folder-key)) :stuck
+      (not= scope (stored-scope))           :stuck
+      (= scope current)                     nil
+      :else                                 :reload)))

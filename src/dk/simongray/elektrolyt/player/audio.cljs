@@ -24,6 +24,7 @@
             [dk.simongray.elektrolyt.library :as app-library]
             [dk.simongray.elektrolyt.library.options :as library-options]
             [dk.simongray.elektrolyt.library.picks :as picks]
+            [dk.simongray.elektrolyt.library.scope :as scope]
             [dk.simongray.elektrolyt.library.settings :as settings]
             [dk.simongray.elektrolyt.player :as player]
             [dk.simongray.elektrolyt.runtime :as runtime]
@@ -55,11 +56,18 @@
   tab
   (str (random-uuid)))
 
+;; A tab that still shows another listener's library is no tab of this
+;; player, so the channel is the library's own
+(def channel-name
+  "The name of the BroadcastChannel of the player, for the tabs that show
+  the library in use."
+  (scope/scoped player/channel-name))
+
 (defn post!
   "Send the `message` to the other tabs on the player's channel."
   [message]
   (perf/tallied! :posts)
-  (runtime/post! player/channel-name message))
+  (runtime/post! channel-name message))
 
 (defn tell!
   "Post the `media` state of this tab's element to the other tabs, with
@@ -785,7 +793,7 @@
   playing tab, if any, for its media state, also after the back/forward
   cache shows the page again."
   [store]
-  (runtime/on-message! player/channel-name #(heard! store %))
+  (runtime/on-message! channel-name #(heard! store %))
   (runtime/on-pageshow! #(shown-again! store))
   (post! {:type :ask}))
 

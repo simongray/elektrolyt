@@ -47,7 +47,7 @@
    title
    (when hint
      [:p {:id (hint-id id)} hint])
-   (when (seq controls)
+   (when-let [controls (seq (remove nil? controls))]
      [:div.setting-control controls])])
 
 (defn choice
@@ -107,6 +107,15 @@
   `controls`, if any, e.g. a button."
   [id title hint & controls]
   (apply row id [:span.setting-title title] hint controls))
+
+(defn button
+  "A plain button with the `words`, which dispatches the `action` and is
+  described by the hint of the row `id`."
+  [id action words]
+  [:button {:type             "button"
+            :aria-describedby (hint-id id)
+            :on               {:click [action]}}
+   words])
 
 (defn fact
   "A row that only says the `value` of what's named `title`."

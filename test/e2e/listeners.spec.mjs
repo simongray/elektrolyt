@@ -3,7 +3,7 @@
 // sync folder of their own on the server, and a library of their own in a
 // browser that they share.
 
-import { test, expect, navLink, serve, showPath, showTitle, subscribed } from './fixtures.mjs';
+import { test, expect, navLink, serve, showPath, showTitle, subscribed, syncGroup } from './fixtures.mjs';
 
 /** The header in which the proxy would name the listener `name`. */
 const named = name => ({ 'x-listener': name });
@@ -11,11 +11,6 @@ const named = name => ({ 'x-listener': name });
 /** The server that tells its listeners apart, for the browser of the test. */
 const originOf = testInfo =>
   `http://localhost:${JSON.parse(process.env.E2E_LISTENER_PORTS)[testInfo.project.name]}`;
-
-/** The Sync group of Settings in the `page`. */
-function syncGroup(page) {
-  return page.getByRole('group', { name: 'Sync' });
-}
 
 /** The heading of the show among the shows of the Library page in the `page`. */
 function showInLibrary(page) {

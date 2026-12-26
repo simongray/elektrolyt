@@ -246,20 +246,16 @@
   `way` is nil: the folder's name, the button that picks one, and the
   button that renews the browser's permission if it has lapsed."
   [{:keys [name permission] :as way}]
-  (let [lapsed? (and way (not= :granted permission))
-        button  (fn [action words]
-                  [:button {:type             "button"
-                            :aria-describedby (setting/hint-id "sync-folder")
-                            :on               {:click [action]}}
-                   words])]
+  (let [lapsed? (and way (not= :granted permission))]
     (setting/action "sync-folder" "Folder"
                     (cond
                       (nil? way) "None chosen yet."
                       lapsed?    (str "The browser needs your permission for " name " again.")
                       :else      name)
                     (when lapsed?
-                      (button [:ways/allow] "Allow"))
-                    (button [:ways/pick] (if way "Choose another" "Choose a folder")))))
+                      (setting/button "sync-folder" [:ways/allow] "Allow"))
+                    (setting/button "sync-folder" [:ways/pick]
+                                    (if way "Choose another" "Choose a folder")))))
 
 ;; Nextcloud and Fastmail both issue app passwords for WebDAV, which the
 ;; listener can revoke without changing their own password
@@ -287,10 +283,7 @@
                    {:type "password" :autocomplete "current-password"})
      (setting/action "sync-connect" "Sync through this folder"
                      "Tries the folder first, by writing a document and removing it."
-                     [:button {:type             "button"
-                               :aria-describedby (setting/hint-id "sync-connect")
-                               :on               {:click [[:ways/connect]]}}
-                      "Connect"]))))
+                     (setting/button "sync-connect" [:ways/connect] "Connect")))))
 
 (defn by-hand-rows
   "The rows for syncing by hand: the button that saves this browser's
@@ -315,19 +308,17 @@
 ;; own salt, so there's no key file and nobody can reset a passphrase
 ;; https://github.com/simongray/like-minded/blob/master/doc/reference.md#the-encrypted-envelope
 (defn seal-rows
-  "The rows for sealing the documents of `way`, a map from devices/way, in
-  `state`. They're a passphrase field and a Seal button, or an Unseal
-  button once the browser has a passphrase that works. If the browser
-  can't read sealed documents there, the hint says so. The rows are nil
-  without a way, and on a page that can't seal unless documents there are
+  "The rows for sealing the sync documents, given `state` and `way`, the
+  map from devices/way, or nil for no rows.
+
+  A browser with a passphrase that works gets an Unseal button. Otherwise
+  the rows are a passphrase field and a Seal button, with a hint that says
+  so when the browser can't read the sealed documents of other devices.
+  With a passphrase that doesn't open them, Unseal is offered too. A page
+  that can't seal only gets a row when other devices' documents are
   sealed."
   [{:keys [seal can-seal?] :as state} {:keys [passphrase] :as way}]
-  (let [trouble (devices/seal-text seal can-seal?)
-        button  (fn [action words described-by]
-                  [:button {:type             "button"
-                            :aria-describedby (setting/hint-id described-by)
-                            :on               {:click [action]}}
-                   words])]
+  (let [trouble (devices/seal-text seal can-seal?)]
     (cond
       (nil? way)
       nil
@@ -340,7 +331,7 @@
       (setting/action "sync-seal" "The documents are sealed"
                       (str "This browser keeps the passphrase. Your other "
                            "devices need the same one.")
-                      (button [:ways/unseal] "Unseal" "sync-seal"))
+                      (setting/button "sync-seal" [:ways/unseal] "Unseal"))
 
       :else
       (list
@@ -357,7 +348,9 @@
                          (str "The subscription list is removed from the "
                               "folder, since other apps couldn't read it "
                               "sealed."))
-                       (button [:ways/seal] "Seal" "sync-passphrase"))))))
+                       (setting/button "sync-passphrase" [:ways/seal] "Seal")
+                       (when passphrase
+                         (setting/button "sync-passphrase" [:ways/unseal] "Unseal")))))))
 
 (defn way-rows
   "The rows for how this browser syncs in `state`: the menu of kinds, and
@@ -406,11 +399,15 @@
 ;; active. A device can be logged out from the list or from the device
 ;; itself, which here are Remove and Stop syncing.
 ;; https://faq.whatsapp.com/378279804439436
+;;
+;; The app's server can be a device too. A device that's removed can't
+;; come back under its id, and the server has no Settings to join again
+;; from, so its devices have no Remove button.
 (defn device-row
   "The row of `device`, one of the listener's other devices from
   devices/others: its name, when it was last active, and the button that
-  removes it."
-  [{:keys [id name last-active behind?] :as device}]
+  removes it, unless the device is the `servers-own?`."
+  [{:keys [id name last-active behind?] :as device} servers-own?]
   (let [row-id (str "device-" id)
         title  (or name "A browser without a name")]
     (setting/action row-id title
@@ -418,20 +415,21 @@
                             (list "Last active on " (date-time last-active) ". "))
                           (when behind?
                             "It hasn't caught up with this browser."))
-                    [controls-ui/button {:icon             icons/x
-                                         :aria-describedby (setting/hint-id row-id)
-                                         :on               {:click [[:devices/remove id]]}}
-                     "Remove" [:span.visually-hidden " " title]])))
+                    (when-not servers-own?
+                      [controls-ui/button {:icon             icons/x
+                                           :aria-describedby (setting/hint-id row-id)
+                                           :on               {:click [[:devices/remove id]]}}
+                       "Remove" [:span.visually-hidden " " title]]))))
 
-;; AntennaPod and Kasts sync with gpodder.net or with a server of the
-;; listener's that speaks its API, which they ask the address of
+;; AntennaPod and Kasts sync with gpodder.net, or with another server that
+;; has the same API, whose address the listener enters in the app
 ;; https://antennapod.org/documentation/general/synchronization
 (defn gpodder-row
-  "The row that says that other podcast apps can sync with the app's
-  server, for `state` and the `way` that the browser syncs. It's nil
-  unless the server serves the gpodder API and the browser syncs through
-  the server's folder unsealed, since the server can't read sealed
-  documents."
+  "The row that tells the listener that other podcast apps can sync with
+  the app's server, given `state` and `way`, the map from devices/way.
+  It's nil unless the server serves the gpodder API and the browser syncs
+  through the server's folder without a passphrase, since the server
+  can't read sealed documents."
   [state {:keys [kind passphrase] :as way}]
   (when (and (get-in state [:server :gpodder?])
              (= :server kind)
@@ -469,10 +467,7 @@
         (setting/action "sync-join" "This browser doesn't sync"
                         (str "You stopped it here, or removed this browser on "
                              "another device. Its library stays as it is.")
-                        [:button {:type             "button"
-                                  :aria-describedby (setting/hint-id "sync-join")
-                                  :on               {:click [[:devices/join]]}}
-                         "Sync again"]))
+                        (setting/button "sync-join" [:devices/join] "Sync again")))
        (setting/rows
         (when runs?
           (setting/action "sync-now" "Sync with your other devices"
@@ -484,16 +479,15 @@
         (way-rows state)
         (when way
           (list (own-row state)
-                (map device-row (devices/others state))))
+                (let [servers (set (get-in state [:server :own-devices]))]
+                  (for [device (devices/others state)]
+                    (device-row device (contains? servers (:id device)))))))
         (gpodder-row state way)
         (when runs?
           (setting/action "sync-leave" "Stop syncing in this browser"
                           (str "Its library stays as it is, and your other "
                                "devices stop waiting for it.")
-                          [:button {:type             "button"
-                                    :aria-describedby (setting/hint-id "sync-leave")
-                                    :on               {:click [[:devices/leave]]}}
-                           "Stop syncing"]))))
+                          (setting/button "sync-leave" [:devices/leave] "Stop syncing")))))
      (status state :sync))))
 
 ;; Storage Standard, sections 7.1 and 8: a browser can clear a site's
@@ -510,10 +504,8 @@
       (not supported?) (row "This browser doesn't say how it keeps the library.")
       persisted?       (row "This browser keeps the library until you clear the site's data.")
       :else            (row "This browser may clear the library when the device runs low on space."
-                            [:button {:type             "button"
-                                      :aria-describedby (setting/hint-id "keeping-the-library")
-                                      :on               {:click [[:storage/persist]]}}
-                             "Ask the browser to keep it"]))))
+                            (setting/button "keeping-the-library" [:storage/persist]
+                                            "Ask the browser to keep it")))))
 
 (defn this-browser
   "How this browser keeps the library, from the :storage in `state`, and

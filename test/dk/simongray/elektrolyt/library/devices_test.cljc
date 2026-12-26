@@ -115,19 +115,21 @@
   (is (nil? (devices/seal-text nil true)))
   (is (nil? (devices/seal-text nil false)))
   (is (re-find #"Enter their passphrase" (devices/seal-text :needed true)))
-  (is (re-find #"doesn't open the documents" (devices/seal-text :wrong true)))
+  (is (re-find #"doesn't open your other devices' documents" (devices/seal-text :wrong true)))
   (is (re-find #"isn't served over HTTPS" (devices/seal-text :needed false))
       "a page that can't seal says why it can't open them"))
 
 (deftest what-settings-says-of-a-folder-loaded-by-hand
-  (is (= "Loaded the folder." (devices/load-text :synced [] true)))
-  (is (= "The folder had nothing new." (devices/load-text :synced [] false)))
+  (is (= "Loaded the folder." (devices/load-text {:outcome :synced :new? true})))
+  (is (= "The folder had nothing new." (devices/load-text {:outcome :synced})))
   (is (= "A document in the folder couldn't be read."
-         (devices/load-text :synced [{:id :sync/unreadable-document}] false)
-         (devices/load-text :synced [{:id :sync/newer-format}] true))
+         (devices/load-text {:outcome :synced :report [{:id :sync/unreadable-document}]})
+         (devices/load-text {:outcome :synced :report [{:id :sync/newer-format}] :new? true}))
       "rather than nothing new, when a document was left out")
-  (is (= "The folder couldn't be read." (devices/load-text :failed [] false)))
-  (is (= "Another tab is syncing." (devices/load-text :busy [] false))))
+  (is (= "The folder couldn't be read." (devices/load-text {:outcome :failed})))
+  (is (= "The folder couldn't be read with this browser's passphrase."
+         (devices/load-text {:outcome :failed :passphrase? true})))
+  (is (= "Another tab is syncing." (devices/load-text {:outcome :busy}))))
 
 (deftest how-the-last-sync-went
   (is (nil? (devices/last-sync {:library {:sync {}}})) "nothing before the first")

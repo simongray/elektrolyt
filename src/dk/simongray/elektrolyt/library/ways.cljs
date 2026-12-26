@@ -32,8 +32,8 @@
 
 (def channel-name
   "The name of the BroadcastChannel where a tab announces that the
-  listener changed how the browser syncs."
-  "dk.simongray.elektrolyt.ways")
+  listener changed how the browser syncs the library in use."
+  (scope/scoped "dk.simongray.elektrolyt.ways"))
 
 ;; EDN can't hold a folder's handle, which IndexedDB clones as it is. Nor
 ;; can it hold the password and the passphrase, which are hidden in the
@@ -86,8 +86,7 @@
 
 ;; A hidden or frozen page, or one in the back/forward cache, receives no
 ;; messages (see library/listen!), so a tab also reads the way again when
-;; it's shown. The sync that runs at that moment may still go the old way
-;; once.
+;; it's shown. The sync that runs at that moment waits for the read.
 (defn follow!
   "Keep the :way of `store` in step with the browser's other tabs. The
   saved way is read again when another tab announces a change, when the
@@ -97,9 +96,10 @@
   (let [place    #(select-keys (:way @store) [:kind :url :name])
         restored (fn []
                    (let [before (place)]
-                     (.then (restore! store)
-                            #(when (not= before (place))
-                               (sync/moved!)))))]
+                     (reset! sync/settling
+                             (.then (restore! store)
+                                    #(when (not= before (place))
+                                       (sync/moved!))))))]
     (runtime/on-message! channel-name (fn [_] (restored)))
     (runtime/on-visible! restored)
     (runtime/on-pageshow! restored)))
@@ -115,11 +115,11 @@
   promise of the first sync's outcome, or of nil if no sync runs through
   the way without the listener."
   [store way]
-  (-> (js/Promise.all #js [(kept/keep! way-key (kept-object way))
-                           @sync/running
-                           @sync/pulling])
+  (-> (kept/keep! way-key (kept-object way))
+      (.then #(js/Promise.all #js [@sync/running @sync/pulling]))
       (.then (fn [_]
-               (swap! store #(-> % (assoc :way way) (dissoc :way-draft)))
+               ;; what was found sealed was found in the old place
+               (swap! store #(-> % (assoc :way way) (dissoc :way-draft :seal)))
                (sync/moved!)
                (app-library/change! store {:operation [:sync/restart]})
                (runtime/post! channel-name {:type :way})
@@ -225,52 +225,57 @@
 ;; A passphrase is only checked when it opens a document. A wrong one
 ;; would go unnoticed while a sync has nothing new to read, and this
 ;; device would then seal its own document with it. So the passphrase is
-;; tried on another device's sealed document before it's saved.
+;; tried on another device's sealed document before it's saved, where the
+;; browser can reach the documents. By hand it can't, and a loaded folder
+;; that doesn't open says so.
 (defn seal!
   "Seal the sync documents of the library in `store` with the passphrase
-  that the listener typed in Settings, the draft's, and sync. If documents
-  there are sealed already, the passphrase has to open them. The
-  subscription list goes from the folder, since it isn't sealed. The
-  status line of Settings' Sync group shows the result."
+  from the draft in Settings, then sync. A passphrase that doesn't open a
+  sealed document that's already there is refused. The subscription list
+  is deleted from the folder, since it would stay readable. The status
+  line of Settings' Sync group shows how it went."
   [store]
   (let [{:keys [library way-draft] :as state} @store
         passphrase (:passphrase way-draft)
         way        (devices/way state)
         sealed     (assoc (:way state) :passphrase passphrase)
-        plain      (when (devices/runs? way)
-                     (sync/plain-store way))
         said       #(sync/said! store %)]
     (cond
       (str/blank? (secret/reveal passphrase))
       (said "Enter a passphrase first.")
 
-      (nil? plain)
+      (= :files (:kind way))
       (.then (choose! store sealed)
              #(said "The documents that you save are sealed from now on."))
 
+      ;; a folder that the browser may not open yet
+      (not (devices/runs? way))
+      (said "Allow the browser to use the folder first.")
+
       :else
-      (do (said "Trying the passphrase…")
-          (-> (js/Promise.resolve ((:list plain)))
-              (.then #(sync/seal-of way passphrase
-                                    (sync/other-documents % (get-in library [:profile :device]))))
-              (.then (fn [seal]
-                       (if (= :wrong seal)
-                         (said "That passphrase doesn't open the documents there.")
-                         (.then (choose! store sealed)
-                                (fn [outcome]
-                                  (said (devices/status-text outcome))
-                                  (-> (js/Promise.resolve ((:delete plain) library/opml-name))
-                                      (.catch (constantly nil))))))))
-              (.catch (fn [e]
-                        (tel/log! {:level :error :id :ways/seal-failed :error e}
-                                  "The documents weren't sealed")
-                        (said "Couldn't seal the documents."))))))))
+      (let [plain (sync/plain-store way)]
+        (said "Trying the passphrase…")
+        (-> (js/Promise.resolve ((:list plain)))
+            (.then #(sync/seal-of way passphrase
+                                  (sync/other-documents % (get-in library [:profile :device]))))
+            (.then (fn [seal]
+                     (if (= :wrong seal)
+                       (said "That passphrase doesn't open your other devices' documents.")
+                       (.then (choose! store sealed)
+                              (fn [outcome]
+                                (said (devices/status-text outcome))
+                                (-> (js/Promise.resolve ((:delete plain) library/opml-name))
+                                    (.catch (constantly nil))))))))
+            (.catch (fn [e]
+                      (tel/log! {:level :error :id :ways/seal-failed :error e}
+                                "The documents weren't sealed")
+                      (said "Couldn't seal the documents."))))))))
 
 (defn unseal!
   "Stop sealing the sync documents of the library in `store`, and sync.
-  The browser forgets the passphrase, and writes its documents as plain
-  text from then on. The status line of Settings' Sync group shows the
-  result."
+  The browser forgets the passphrase and writes its documents as plain
+  text from then on. If a sync ran, the status line of Settings' Sync
+  group shows how it went."
   [store]
   (.then (choose! store (dissoc (:way @store) :passphrase))
          #(when %
@@ -310,9 +315,8 @@
         backend    (library/backend (cond-> (folder/store files)
                                       passphrase (encrypted/store passphrase))
                                     {:name "files"})
-        unread     (if passphrase
-                     "The folder couldn't be read with this browser's passphrase."
-                     "The folder couldn't be read.")]
+        said       #(sync/said! store (devices/load-text
+                                       (assoc % :passphrase? (some? passphrase))))]
     (if-not (some #(str/ends-with? (.-name ^js %) ".edn") files)
       (sync/said! store "That folder has no documents of your devices.")
       (do (sync/said! store "Reading the folder…")
@@ -322,13 +326,10 @@
                          ;; a show that another device subscribed to comes
                          ;; without its feed
                          (refresh/refresh-if-due! store)
-                         (sync/said! store
-                                     (if (= :failed outcome)
-                                       unread
-                                       (devices/load-text outcome report
-                                                          (not= (:profile library)
-                                                                (:profile given))))))))
+                         (said {:outcome outcome
+                                :report  report
+                                :new?    (not= (:profile library) (:profile given))}))))
               (.catch (fn [e]
                         (tel/log! {:level :error :id :ways/load-failed :error e}
                                   "The folder's documents weren't read")
-                        (sync/said! store unread))))))))
+                        (said {:outcome :failed}))))))))

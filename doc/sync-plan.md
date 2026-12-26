@@ -125,7 +125,8 @@ differ from the plan below:
   sealed document of another device before it keeps it, and Settings says
   when a device lacks the passphrase or has another one.
 - **A sealed folder has no subscription list,** since the list would give
-  away what the passphrase hides. Sealing removes the one that's there.
+  away what the passphrase hides. Sealing removes the one that's there,
+  and a tab that was hidden reads the passphrase before its next sync.
 - **Listeners are told apart by a header alone,** which a proxy in front
   sets, e.g. Tailscale Serve. The server has no login of its own, and
   [the public server proposal](public-server-proposal.md) stays a
@@ -134,12 +135,21 @@ differ from the plan below:
   gets from the server. A page that still holds one listener's library is
   refused at another's folder, e.g. a tab left open while someone else
   logged in at the proxy.
-- **A browser keeps a library for each listener.** The first one keeps
-  the library that was there, and the page loads again when the server
-  names another.
+- **A browser keeps a library for each listener,** by the address of
+  their folder. The first one takes over the library that was there, and
+  the page loads again when the server answers with another folder. A
+  browser that can't store which library is in use doesn't sync through
+  the server. A page that was open when someone else logged in keeps its
+  library until it's loaded again, and can't sync meanwhile.
 - **The server is a device only when asked,** with
   `ELEKTROLYT_DEVICE=true`, since it then reads your profile. It serves
   the gpodder API without a login of its own, like the sync folder.
+- **A sealed folder has no server device.** Where the server finds a
+  sealed document, it deletes its own two documents and what it saved,
+  and refuses the gpodder API until the documents are plain again.
+- **The server's devices can't be removed in Settings,** since a removed
+  device can't come back under its id, and the server has no Settings to
+  join again from.
 - **A new browser still fetches its own feeds.** The server's device
   keeps only the slim part of each feed, which names the episodes for the
   gpodder API, and hands no feeds to the page.

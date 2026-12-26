@@ -307,7 +307,7 @@
           (is (re-matches #"/dav/[0-9a-f]{16}/" sync-path))
           (is (not= sync-path (:sync-path (info (as "bob@example.com")))))))
       (testing "and keeps no folder for a request that names nobody"
-        (is (= {:podcastindex? false :sync-folder? false} (info {})))
+        (is (= {:podcastindex? false :sync-folder? false :listeners? true} (info {})))
         (is (= 403 (:status (response-for serving :propfind "/dav/")))))
       (testing "each listener's documents are in a folder of their own"
         (with-redefs [http/send! (through serving "alice@example.com")]

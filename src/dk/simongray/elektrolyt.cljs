@@ -611,28 +611,33 @@
       (.catch #(tel/log! {:level :error :id :library/restore-failed :error %}
                          "The library didn't restore"))))
 
-;; A server that tells its listeners apart names the one who asks. If
-;; that isn't the listener whose library this page has loaded, e.g. after
-;; someone else logged in at the proxy, the page loads again with theirs.
-;; Until then it must not sync, so the server's folder is left out.
+;; On a server with a sync folder for each listener, the answer has the
+;; folder of whoever asks. If the page has another folder's library
+;; loaded, e.g. after someone else logged in at the proxy, it loads again
+;; with the right one. Until then it must not sync through the server, so
+;; the folder is left out of the store. A request that the proxy gave no
+;; name has no folder, and the library that's loaded stays.
 (defn load-server-info!
   "Read what the app's server offers into :server in the store, e.g.
-  whether it signs requests to the Podcast Index. If the server names
-  another listener than the one whose library is loaded, load the page
-  again. The promise that it returns settles either way."
+  whether it signs requests to the Podcast Index, and load the page again
+  if the server's sync folder for this listener isn't the one whose
+  library is loaded. The promise that it returns settles either way."
   []
   (-> (js/fetch "/api/server")
       (.then #(.text %))
       (.then (fn [text]
-               (let [offers (transit/read (transit/reader :json) text)
-                     moved  (scope/switched! (:listener offers))]
+               (let [{:keys [listeners? sync-path] :as offers}
+                     (transit/read (transit/reader :json) text)
+
+                     moved (when (or sync-path (not listeners?))
+                             (scope/switched! sync-path))]
                  (nxr/dispatch store {} [[:store/assoc :server
                                           (cond-> offers
                                             moved (dissoc :sync-folder? :sync-path))]])
                  (case moved
                    :reload (.reload js/location)
-                   :stuck  (tel/log! {:level :error :id :server/listener-not-stored}
-                                     "The browser couldn't store that another listener uses it")
+                   :stuck  (tel/log! {:level :error :id :server/folder-not-stored}
+                                     "The browser couldn't store whose library is in use")
                    nil))))
       (.catch #(tel/log! {:level :error :id :server/info-failed :error %}
                          "The server didn't say what it offers"))))

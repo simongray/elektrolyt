@@ -115,24 +115,25 @@
 ;; https://w3c.github.io/webcrypto/#crypto-interface
 (defn seal-text
   "The message that Settings shows when this browser can't read the
-  sealed documents that it syncs, by `seal`: :needed without their
-  passphrase, :wrong with another one, and nil for no message. A page
-  that can't seal, by `can-seal?`, gets a message that says why."
+  sealed documents of the listener's other devices, or nil. The `seal` is
+  :needed when the browser has no passphrase, :wrong when it has another
+  one, and nil when nothing is wrong. Where `can-seal?` is false, the
+  message says that the page can't open sealed documents at all."
   [seal can-seal?]
   (cond
     (nil? seal)
     nil
 
     (not can-seal?)
-    (str "The documents there are sealed. This page can't open them, since "
-         "it isn't served over HTTPS.")
+    (str "Your other devices' documents are sealed. This page can't open "
+         "them, since it isn't served over HTTPS.")
 
     (= :wrong seal)
-    (str "This browser's passphrase doesn't open the documents there. "
-         "Enter the one that your other devices use.")
+    (str "This browser's passphrase doesn't open your other devices' "
+         "documents. Enter the one that they use.")
 
     :else
-    "The documents there are sealed. Enter their passphrase to read them."))
+    "Your other devices' documents are sealed. Enter their passphrase to read them."))
 
 ;; A sync client such as Dropbox takes seconds to minutes to carry a file
 ;; to the other devices, and it keeps every version of the file. So a
@@ -263,17 +264,21 @@
 
 (defn load-text
   "The message that Settings shows after the listener loaded their shared
-  folder by hand, from the `outcome` of the pull, its `report`, and
-  whether it brought anything `new?`. A document that was skipped gets a
-  message of its own, since the folder would otherwise seem to have
-  nothing new."
-  [outcome report new?]
+  folder by hand. The `load` is a map of the :outcome of the pull, its
+  :report, whether it brought anything :new?, and whether the browser
+  opened the documents with a :passphrase?.
+
+  A document that was skipped gets a message of its own, since the folder
+  would otherwise seem to have nothing new."
+  [{:keys [outcome report new? passphrase?] :as load}]
   (cond
     (= :busy outcome)
     (status-text :busy)
 
     (not= :synced outcome)
-    "The folder couldn't be read."
+    (if passphrase?
+      "The folder couldn't be read with this browser's passphrase."
+      "The folder couldn't be read.")
 
     (some (comp #{:sync/unreadable-document :sync/other-kind :sync/newer-format} :id)
           report)

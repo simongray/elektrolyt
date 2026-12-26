@@ -9,6 +9,7 @@
             [dk.simongray.elektrolyt.server :as server]
             [dk.simongray.elektrolyt.server.device :as device]
             [dk.simongray.like-minded :as like-minded]
+            [dk.simongray.like-minded.store.encrypted :as encrypted]
             [dk.simongray.like-minded.store.folder :as folder]
             [dk.simongray.podcast.app.feeds :as feeds]
             [dk.simongray.podcast.app.library :as library]
@@ -70,6 +71,16 @@
            (get (json/parse (str body)) "actions"))
       status)))
 
+(defn- info
+  "What the connector `c` tells the page that it offers, for a request
+  with the `headers`."
+  [c headers]
+  (transit/read
+   (transit/reader (io/input-stream (.getBytes ^String (:body (response-for c :get "/api/server"
+                                                                            :headers headers))
+                                               "UTF-8"))
+                   :json)))
+
 (deftest the-server-as-a-device
   (with-temp-dir
     (fn [dir]
@@ -91,10 +102,9 @@
           (is (= [["https://a.example/1.mp3" 600]] (actions c {})))
           (is (.isFile (io/file sync-dir "elektrolyt-server-gpodder.edn")) "as a device of its own")
           (is (.isFile (io/file data-dir "gpodder-book.edn"))))
-        (testing "the server says so to the page"
-          (is (true? (:gpodder? (transit/read
-                                 (transit/reader (io/input-stream (.getBytes ^String (:body (response-for c :get "/api/server")) "UTF-8"))
-                                                 :json))))))
+        (testing "the server says so to the page, with the ids of its two devices"
+          (is (= {:gpodder? true :own-devices #{"elektrolyt-server" "elektrolyt-server-gpodder"}}
+                 (select-keys (info c {}) [:gpodder? :own-devices]))))
         (testing "after a restart, the saved feeds are read back rather than fetched"
           (let [again   (device/registry (str sync-dir) (str data-dir))
                 asked   (atom [])
@@ -103,6 +113,37 @@
             (is (= (feeds/slim feed)
                    (get-in (:library (library/load! library (folder/store (str data-dir)) :all))
                            [:feeds (first id) :feed])))))))))
+
+(deftest a-folder-with-sealed-documents
+  (with-temp-dir
+    (fn [dir]
+      (let [sync-dir (io/file dir "sync")
+            data-dir (io/file dir "device")
+            registry (device/registry (str sync-dir) (str data-dir))
+            c        (server/connector {:port       8400
+                                        :client-dir "public"
+                                        :sync-dir   (str sync-dir)
+                                        :devices    registry})
+            phones   (io/file sync-dir "phone.edn")
+            servers  #(filter (fn [name] (re-find #"^elektrolyt-server" name)) (.list sync-dir))]
+        (phone-synced! sync-dir)
+        (device/step! registry "" {:fetch fetch})
+        (actions c {})
+        (is (= 2 (count (servers))) "the server's two documents, before the listener seals")
+        (spit phones (encrypted/encrypt (slurp phones) "a passphrase" {:iterations 1000}))
+        (testing "the step that meets a sealed document is the device's last"
+          (is (nil? (device/step! registry "" {:fetch fetch})))
+          (is (= [] (servers)) "and the server's own documents go, which were in the clear")
+          (is (empty? (.list data-dir)) "with the feeds and the book that it saved"))
+        (testing "the gpodder API is refused there, and the page isn't told of one"
+          (is (= 403 (actions c {})))
+          (is (nil? (:gpodder? (info c {}))))
+          (is (= [] (servers)) "and nothing is written again"))
+        (testing "once the documents are plain again, the server is a device again"
+          (io/delete-file phones)
+          (phone-synced! sync-dir)
+          (is (some? (device/step! registry "" {:fetch fetch})))
+          (is (= [["https://a.example/1.mp3" 600]] (actions c {}))))))))
 
 (deftest a-server-that-is-no-device
   (let [c (server/connector {:port 8400 :client-dir "public"})]
@@ -128,4 +169,11 @@
         (is (= [["https://a.example/1.mp3" 600]] (actions c {"x-listener" "Alice@example.com"})))
         (is (= [] (actions c {"x-listener" "bob@example.com"})) "each listener's own episodes")
         (is (= 403 (actions c {})) "and nobody's without a name")
-        (is (.isFile (io/file dir "device" "alice@example.com" "library.edn")))))))
+        (is (.isFile (io/file dir "device" "alice@example.com" "library.edn")))
+        (testing "with ids of their own, so that one listener's sync doesn't hold up another's"
+          (let [alices (device/ids "alice@example.com")]
+            (is (re-matches #"elektrolyt-server-[0-9a-f]{8}" (:library alices)))
+            (is (not= alices (device/ids "bob@example.com")))
+            (is (.isFile (io/file sync-dir "alice@example.com" (str (:library alices) ".edn"))))
+            (is (= (set (vals alices))
+                   (:own-devices (info c {"x-listener" "alice@example.com"}))))))))))

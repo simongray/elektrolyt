@@ -33,8 +33,8 @@
 
 (def channel-name
   "The name of the BroadcastChannel that carries each version of the
-  library that a tab writes."
-  "dk.simongray.elektrolyt.library")
+  library in use that a tab writes."
+  (scope/scoped "dk.simongray.elektrolyt.library"))
 
 (defonce ^{:doc "The library that this tab last read or wrote, and the
   version of its document, as a map of the :library and the :version, or

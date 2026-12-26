@@ -149,8 +149,9 @@
     (testing "documents that the browser can't read ask for their passphrase"
       (is (re-find #"Enter their passphrase" (hint (assoc state :seal :needed))))
       (let [wrong (assoc state :way {:passphrase "secret"} :seal :wrong)]
-        (is (re-find #"doesn't open the documents" (hint wrong)))
-        (is (some #{"Seal"} (buttons wrong)) "with the field again in place of Unseal"))
+        (is (re-find #"doesn't open your other devices' documents" (hint wrong)))
+        (is (= ["Seal" "Unseal"] (filter #{"Seal" "Unseal"} (buttons wrong)))
+            "with the field again, and a way out of sealing"))
       (is (re-find #"isn't served over HTTPS"
                    (text-of (by-id (group (assoc state :can-seal? false :seal :needed))
                                    :p "sync-seal-hint")))
@@ -177,6 +178,10 @@
         "the others with a button that removes each")
     (is (= ["Stop syncing"] (map text-of (elements :button (group state))))
         "and then the button that stops this one")
+    (is (= ["Sync now"]
+           (map text-of (elements controls/button
+                                  (group (assoc-in state [:server :own-devices] #{"phone"})))))
+        "but no button that removes a device of the server's own")
     (is (re-find #"^Last active on .+ at .+\. $" (hint state)))
     (is (re-find #"\. It hasn't caught up with this browser\.$" (hint ahead)))
     (testing "a browser that has left has the button that syncs it again alone"
