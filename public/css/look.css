@@ -864,6 +864,26 @@ hgroup > p {
   background: var(--bar-fill);
 }
 
+/* While another device plays, the bar only shows where the episode is
+   there, so it has no thumb to take hold of, and the speed is as dim as
+   a button that can't act, in every browser. */
+#player-position:disabled {
+  cursor: default;
+}
+
+#player-speed:disabled {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+#player-position:disabled::-webkit-slider-thumb {
+  visibility: hidden;
+}
+
+#player-position:disabled::-moz-range-thumb {
+  visibility: hidden;
+}
+
 /* a chapter's mark a notch in the track, in the deck's colour, whether
    the track is played there or not */
 .player-chapter-mark::before {

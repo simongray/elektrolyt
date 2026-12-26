@@ -140,23 +140,53 @@
   {:id [:feed "ep"] :tab "there" :paused false :status :ready :current-time 100 :duration 600
    :playback-rate 1 :at 0 :changed 0})
 
+(def playing-on-a-phone
+  "What another device told of the episode that it plays, as this device
+  read it from that device's document."
+  (assoc playing-there :tab "its-tab" :device "phone" :started 0 :heartbeat-ms 15000))
+
 (deftest what-a-tab-tells
   (is (= {:paused false :current-time 12.5 :id [:feed "ep"] :tab "t" :at 1000 :changed 1000}
          (player/told {:paused false :seeking false :current-time 12.5 :buffered [[0 20]]}
-                      [:feed "ep"] "t" 1000))
+                      {:id [:feed "ep"]} "t" 1000))
       "its told-keys, and when, for playback/position and playback/newest")
+  (is (= 900 (:started (player/told {:paused false} {:id [:feed "ep"] :started 900} "t" 1000)))
+      "with when its element began to play")
   (is (true? (:paused (player/told {:paused false :status :error :error {:code :network}}
-                                   [:feed "ep"] "t" 1000)))
+                                   {:id [:feed "ep"]} "t" 1000)))
       "and paused once its element failed, which HTML leaves unpaused"))
+
+(deftest when-an-element-began-to-play
+  (is (= 5000 (player/start {} 5000)))
+  (is (= 9001 (player/start {:elsewhere {:started 9000}} 5000))
+      "just after the playback that it takes over, e.g. from a device whose clock is ahead"))
+
+(deftest what-a-device-tells
+  (let [told (player/told {:paused false :current-time 12.5} {:id [:feed "ep"] :started 900} "t" 1000)
+        body (player/document told 15)]
+    (is (= "phone.playing" (player/document-name "phone")))
+    (is (= (assoc told :heartbeat-ms 15000 :device "phone")
+           (player/from-document "phone.playing" body))
+        "what its tab tells, how often, and the device by the document's name")
+    (is (nil? (player/from-document "phone.edn" body)) "but not from a document of a sync")
+    (is (nil? (player/from-document "phone.playing" "{:id")) "nor from one that can't be read")
+    (is (nil? (player/from-document "phone.playing" "{:paused false}")) "or that names no episode")))
 
 (deftest the-newest-that-a-tab-told-of
   (let [paused (assoc playing-there :paused true :at 500 :changed 500)
-        other  (assoc playing-there :tab "other" :at 300 :changed 300)]
+        other  (assoc playing-there :tab "other" :at 300 :changed 300)
+        phone  (assoc playing-on-a-phone :at 500)]
     (is (= playing-there (player/heard nil playing-there 600)))
     (is (= paused (player/heard playing-there paused 600)) "a tab's newer state in place of its older")
     (is (= other (player/heard playing-there other 600)) "another tab that plays in place of one that played")
     (is (= other (player/heard other paused 600))
-        "but not a pause of a tab after the one that plays took the play lock from it")))
+        "but not a pause of a tab after the one that plays took the play lock from it")
+    (is (= phone (player/heard nil phone 600)) "another device that plays")
+    (is (nil? (player/heard nil (assoc phone :paused true) 600))
+        "but not one that stopped before this tab heard of it, e.g. yesterday")
+    (is (nil? (player/heard nil phone 60000)) "nor one that fell silent while it played")
+    (is (= (assoc phone :paused true) (player/heard phone (assoc phone :paused true) 600))
+        "unless it's the one that played, which this tab follows to where it stopped")))
 
 (deftest one-player-across-the-tabs
   (let [here  {:id [:feed "here"] :media {:paused true :current-time 30}}
@@ -179,6 +209,50 @@
                               [:feed "here"]))
         "or failed, e.g. at a dead file")
     (is (nil? (player/playing here nil)))))
+
+(deftest one-player-across-the-devices
+  (let [here  {:id [:feed "here"] :started 5000 :media {:paused true :current-time 30 :volume 0.5 :muted true}}
+        there (assoc here :elsewhere playing-on-a-phone :now 12000)
+        plays (assoc-in here [:media :paused] false)]
+    (is (= playing-on-a-phone (player/elsewhere there) (player/another-device there))
+        "another device plays")
+    (is (some? (player/elsewhere (assoc there :now 40000)))
+        "also seconds after it last told of it, since a device tells less often than a tab")
+    (is (nil? (player/elsewhere (assoc there :now 50000))) "but not after three times that long")
+    (is (nil? (player/another-device (assoc there :elsewhere playing-there))) "and a tab is no device")
+    (is (= [:feed "ep"] (player/shown-id there)))
+    (is (= [112 0.5 true] ((juxt :current-time :volume :muted) (player/shown-media there)))
+        "the player shows it where it has come to, at this device's own volume")
+    (is (nil? (player/playing there [:feed "ep"]))
+        "its episode has Play here, since no Pause reaches a device")
+    (is (= "Playing on Phone" (player/place-text there "Phone")))
+    (is (= "Playing on another device" (player/place-text there nil)) "before the device has a name")
+    (is (nil? (player/place-text here "Phone")))
+    (is (player/taken-over? plays (assoc playing-on-a-phone :started 6000 :at 7000) 7000)
+        "a device that began to play after this tab's element takes over from it")
+    (is (not (player/taken-over? plays (assoc playing-on-a-phone :at 7000) 7000))
+        "but not one that began before it, which this tab took over from")
+    (is (not (player/taken-over? plays (assoc playing-on-a-phone :started 6000 :at 7000 :paused true) 7000))
+        "nor one that doesn't play")
+    (is (not (player/taken-over? here (assoc playing-on-a-phone :started 6000 :at 7000) 7000))
+        "and there's nothing to take over from a paused element")))
+
+(deftest when-the-other-devices-hear-at-once
+  (let [paused  {:id [:feed "ep"] :media {:paused true :playback-rate 1}}
+        playing (assoc-in paused [:media :paused] false)
+        told?   player/told-anew?]
+    (is (player/began? paused playing) "an episode begins to play")
+    (is (player/began? playing (assoc playing :id [:feed "next"])) "or another one does")
+    (is (not (player/began? playing (assoc-in playing [:media :current-time] 5))))
+    (is (not (player/began? playing paused)))
+    (is (told? paused playing) "as it begins")
+    (is (told? playing paused) "as it stops")
+    (is (told? playing (assoc-in playing [:media :playback-rate] 1.5)) "at another rate")
+    (is (told? (assoc-in playing [:media :seeking] true) playing) "and as a seek ends")
+    (is (not (told? playing (assoc-in playing [:media :current-time] 5)))
+        "but not as the position moves on, which they work out")
+    (is (not (told? paused (assoc-in paused [:media :current-time] 5)))
+        "nor at a move of a paused element")))
 
 (deftest a-change-of-the-clock-alone
   (let [here  (state {})
@@ -221,8 +295,10 @@
     (is (nil? (player/shown-playback (state {:id nil}))) "and none without an episode")))
 
 (deftest what-the-status-line-says
-  (is (nil? (player/status-text {:media {:paused false}})))
-  (is (= "Playing in another tab." (player/status-text {:media {:paused true} :elsewhere playing-there :now 0})))
-  (is (re-find #"couldn't be played" (player/status-text {:media {:error {:code :src-not-supported}}})))
-  (is (= "Press Play to start." (player/status-text {:answer {:refused :not-allowed}})))
-  (is (= "Loading…" (player/status-text {:buffering? true}))))
+  (is (nil? (player/status-text {:media {:paused false}} nil)))
+  (is (= "Playing in another tab."
+         (player/status-text {:media {:paused true} :elsewhere playing-there :now 0} nil)))
+  (is (= "Playing on Phone." (player/status-text {:media {:paused true}} "Playing on Phone")))
+  (is (re-find #"couldn't be played" (player/status-text {:media {:error {:code :src-not-supported}}} nil)))
+  (is (= "Press Play to start." (player/status-text {:answer {:refused :not-allowed}} nil)))
+  (is (= "Loading…" (player/status-text {:buffering? true} nil))))

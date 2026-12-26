@@ -28,7 +28,7 @@ you want one.
 
 ## Where it stands
 
-Stages 1 to 4 are built, and the page treats the server's folder as one
+Stages 1 to 5 are built, and the page treats the server's folder as one
 of several [ways to sync](#ways-to-sync). These things differ from the plan
 below:
 
@@ -70,7 +70,8 @@ below:
   and the document passes that at 200 to 250 episodes with a position. So
   closing a tab within seconds of a change still leaves that change to
   the next start. The small document of [stage 5](#stage-5-playing-elsewhere)
-  would fit, which is where a request that outlives its page belongs.
+  would fit, but it's written without keepalive so far: a device that
+  goes mid-play counts as gone 45 seconds after it last wrote.
 - **Between its syncs, a visible page only reads.** Had it synced whenever
   the listing showed a changed document, two open devices would write in
   turn: one change took three writes before both were quiet, and while an
@@ -78,6 +79,24 @@ below:
   is one listing when nothing is new, and what it read goes out with its
   next sync. The wait is like-minded's, whose `pull!` and `next-pull`
   podcast-clj's library has too.
+- **One playback at a time.** A device that begins to play pauses the one
+  that played, like a tab does, whatever the episode. Of two that play,
+  the one that began last plays on, which is play-nice's rule for tabs
+  and devices alike. It works between two tabs over plain HTTP too,
+  where no Web Lock pauses the first.
+- **Only Play here reaches another device.** While one plays, the seek
+  bar, the skips and the speed of the others only show what they are
+  there, since a command would arrive up to 15 seconds late.
+- **A page that plays pulls while it's hidden,** every 15 seconds, and
+  writes where it is with each pull. That's how a phone in a pocket hears
+  that another device took over, and how the others know that it still
+  plays: after three missed writes it counts as gone.
+- **An episode that begins to play syncs at once.** While it plays, a
+  change would otherwise wait five minutes, and another device can't show
+  an episode that it doesn't know.
+- **No push.** At a hand-off both devices play for up to 15 seconds. A
+  push would make the server more than a folder, so it waits until the
+  hand-off has been used as it is.
 
 
 ## Ways to sync
@@ -335,8 +354,6 @@ store of its own in like-minded.
 
 ## Decisions for you
 
-- **One playback.** In stage 5, should Play here pause the other device,
-  like it pauses another tab, or may two devices play at once?
 - **Stage 9.** Do you want it at all? Without it, AntennaPod stays out,
   and stage 7 stays possible.
 - **Order.** Stages 6, 7 and 8 depend on nothing between them and can

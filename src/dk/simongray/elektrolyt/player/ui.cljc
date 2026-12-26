@@ -4,6 +4,7 @@
   transcript."
   (:require [dk.simongray.play-nice.controls :as controls]
             [dk.simongray.podcast.util.time :as time]
+            [dk.simongray.elektrolyt.library.devices :as devices]
             [dk.simongray.elektrolyt.library.queue :as queue]
             [dk.simongray.elektrolyt.library.settings :as settings]
             [dk.simongray.elektrolyt.player :as player]
@@ -35,14 +36,25 @@
 (defn now-playing
   "The title and show of the `playback`, linked to its episode's page at
   `href` and its show's at `show-href`, with the title of its chapter at
-  `seconds`."
-  [{:keys [title show] :as playback} seconds href show-href]
+  `seconds`. The `place` where it plays comes first, if any, e.g. Playing
+  on iPhone, so that it's never the part cut off."
+  [{:keys [title show] :as playback} seconds href show-href place]
   (let [chapter (:title (player/chapter-at playback seconds))
         label   (or title "Untitled episode")]
     [:div.player-title
      [:p [:a {:href href :title label} label]]
-     (facts-ui/line [(when show [:a {:href show-href :title show} show])
+     (facts-ui/line [(when place [:span {:title place} place])
+                     (when show [:a {:href show-href :title show} show])
                      (when chapter [:span {:title chapter} chapter])])]))
+
+;; aria-disabled rather than disabled, so that a button keeps the focus,
+;; as elsewhere in the app
+(defn inert
+  "The attribute that marks a button of the `player` as unable to act,
+  while another of the listener's devices plays, or else nil."
+  [player]
+  (when (player/another-device player)
+    {:aria-disabled "true"}))
 
 ;; WAI-ARIA APG, button pattern: a button whose label changes from Play to
 ;; Pause has no aria-pressed. Play, Pause, Next and Previous are the IEC's
@@ -50,17 +62,28 @@
 ;; https://en.wikipedia.org/wiki/Media_control_symbols
 (defn play-button
   "The button that plays the episode that the `player` shows, or pauses
-  it, wherever it plays. While it waits for data, Pause is marked
-  data-waiting, which draws a ring around it (look.css)."
+  it, wherever it plays. While another device plays it, the button is
+  Play here, which takes it over. While it waits for data, Pause is
+  marked data-waiting, which draws a ring around it (look.css)."
   [player]
-  (if (player/playing player (player/shown-id player))
-    [controls-ui/icon-button {:icon         icons/pause
-                              :class        "player-play"
-                              :data-waiting (player/waiting? player (player/shown-id player))
-                              :on           {:click [[:player/pause]]}}
-     "Pause"]
-    [controls-ui/icon-button {:icon icons/play :class "player-play" :on {:click [[:player/resume]]}}
-     "Play"]))
+  (let [id (player/shown-id player)]
+    (cond
+      (player/another-device player)
+      [controls-ui/icon-button {:icon  icons/play
+                                :class "player-play"
+                                :on    {:click [[:player/play {:id id} nil]]}}
+       "Play here"]
+
+      (player/playing player id)
+      [controls-ui/icon-button {:icon         icons/pause
+                                :class        "player-play"
+                                :data-waiting (player/waiting? player id)
+                                :on           {:click [[:player/pause]]}}
+       "Pause"]
+
+      :else
+      [controls-ui/icon-button {:icon icons/play :class "player-play" :on {:click [[:player/resume]]}}
+       "Play"])))
 
 (defn fraction
   "The `seconds` as a fraction of the `duration`, or nil without a finite
@@ -104,8 +127,9 @@
   between the time played and the time left.
 
   With `minutes?`, for e-paper, the times are in whole minutes, and so is
-  the position unless it's dragged."
-  [media seeking playback minutes?]
+  the position unless it's dragged. With `inert?`, while another device
+  plays, the bar only shows the position."
+  [media seeking playback minutes? inert?]
   (let [{:keys [current-time duration] :as shown}
         (cond
           seeking  (assoc media :current-time seeking)
@@ -132,7 +156,8 @@
                                      :pointerup     [[:player/released]]
                                      :pointercancel [[:player/released]]}}
                              attrs)
-                chapter (update :aria-valuetext str ", " chapter))]
+                chapter (update :aria-valuetext str ", " chapter)
+                inert?  (assoc :disabled true))]
       (chapter-marks shown (:chapters (player/chapter-doc playback)))]
      (update (clock (player/remaining shown)) 2 #(str "−" %))]))
 
@@ -152,14 +177,16 @@
   [player back forward speed volume]
   [:div.player-transport
    speed
-   [controls-ui/icon-button {:icon  icons/arrow-counter-clockwise
-                             :class "player-back"
-                             :on    {:click [[:player/press {:action :seekbackward}]]}}
+   [controls-ui/icon-button (merge {:icon  icons/arrow-counter-clockwise
+                                    :class "player-back"
+                                    :on    {:click [[:player/press {:action :seekbackward}]]}}
+                                   (inert player))
     (str "Back " back " seconds")]
    (play-button player)
-   [controls-ui/icon-button {:icon  icons/arrow-clockwise
-                             :class "player-forward"
-                             :on    {:click [[:player/press {:action :seekforward}]]}}
+   [controls-ui/icon-button (merge {:icon  icons/arrow-clockwise
+                                    :class "player-forward"
+                                    :on    {:click [[:player/press {:action :seekforward}]]}}
+                                   (inert player))
     (str "Forward " forward " seconds")]
    volume])
 
@@ -170,15 +197,16 @@
 ;; https://support.pocketcasts.com/knowledge-base/chapters/
 ;; https://forum.antennapod.org/t/player-screen-ux-ui-work/6177?page=2
 (defn chapter-button
-  "The button that goes to the chapter of the `playback` in the
-  `direction`, :previous or :next, or nil for a playback without
+  "The button of the `player` that goes to the chapter of the `playback`
+  in the `direction`, :previous or :next, or nil for a playback without
   chapters."
-  [playback direction]
+  [player playback direction]
   (when (seq (:chapters (player/chapter-doc playback)))
     (let [[icon class words] (case direction
                                :previous [icons/skip-back "player-previous-chapter" "Previous chapter"]
                                :next     [icons/skip-forward "player-next-chapter" "Next chapter"])]
-      [controls-ui/icon-button {:icon icon :class class :on {:click [[:player/chapter direction]]}}
+      [controls-ui/icon-button (merge {:icon icon :class class :on {:click [[:player/chapter direction]]}}
+                                      (inert player))
        words])))
 
 ;; Its options, e.g. 1.5×, make clear what it is, so its title alone names
@@ -189,12 +217,13 @@
 ;; https://www.w3.org/WAI/WCAG22/Techniques/html/H65
 (defn speed
   "The choice of speed, at the rate in the `media` state, which sets the
-  listener's preference."
-  [{:keys [playback-rate] :as media}]
+  listener's preference. With `inert?`, while another device plays, it
+  only shows the speed there."
+  [{:keys [playback-rate] :as media} inert?]
   [:div.player-speed
    (controls-ui/select "player-speed" (player/speed-options playback-rate) (or playback-rate 1)
                        [:player/rate [:event/target-number]]
-                       {:title "Speed"})])
+                       {:title "Speed" :disabled inert?})])
 
 (defn volume-icon
   "The speaker icon for the volume `level`, struck out while it's `muted`
@@ -315,17 +344,19 @@
 ;; each time
 (defn status-line
   "The status of the `player` as a line that a screen reader reads as it
-  changes."
-  [player]
-  [:p.visually-hidden {:role "status"} (player/status-text player)])
+  changes, with the `place` where its episode plays, if any."
+  [player place]
+  [:p.visually-hidden {:role "status"} (player/status-text player place)])
 
 (defn content
   "The content of the player in `state`: the episode that plays, in this
-  tab or another, and its controls."
+  tab, in another or on another device, and its controls."
   [{:keys [player library] :as state}]
   (let [{:keys [seeking volume volume-locked?]} player
         playback       (player/shown-playback state)
         media          (player/shown-media player)
+        there          (player/another-device player)
+        place          (player/place-text player (devices/device-name state (:device there)))
         [back forward] (player/skips (:profile library))
         href           (when-let [id (:id playback)]
                          (lists-ui/episode-href library id (:title playback)))
@@ -339,16 +370,17 @@
               :on                   {:ended [[:player/ended]]}}]
      (artwork playback (:current-time media) href
               (colors/placeholder state (colors/playing state)))
-     (now-playing playback (:current-time media) href show-href)
+     (now-playing playback (:current-time media) href show-href place)
      (transport player back forward
-                (speed media)
+                (speed media (some? there))
                 (volume-control media (or volume 1) volume-locked?))
      [:div.player-seek-row
-      (chapter-button playback :previous)
-      (seek-bar (player/with-duration media playback) seeking playback (settings/paper? state))
-      (chapter-button playback :next)]
+      (chapter-button player playback :previous)
+      (seek-bar (player/with-duration media playback) seeking playback (settings/paper? state)
+                (some? there))
+      (chapter-button player playback :next)]
      (up-next state)
-     (status-line player))))
+     (status-line player place))))
 
 ;; WAI-ARIA APG, landmark regions: a labelled section is a region, the
 ;; landmark for content that no other landmark fits. It's left out without

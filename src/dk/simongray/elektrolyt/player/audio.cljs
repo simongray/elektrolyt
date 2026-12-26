@@ -11,7 +11,8 @@
   One tab's element plays at a time. That tab posts its media state to the
   other tabs and runs the commands they send. When it pauses, the others
   move their paused elements to where it stopped, so that Play in any tab
-  goes on from there."
+  goes on from there. What another of the listener's devices plays comes
+  the same way, from library.sync, but no command reaches a device."
   (:require [clojure.string :as str]
             [dk.simongray.play-nice.media :as media]
             [dk.simongray.play-nice.page.tabs.playback :as playback]
@@ -65,9 +66,15 @@
   the episode of the player in `store`."
   [store media]
   (post! {:type  :told
-          :state (player/told media (get-in @store [:player :id]) tab (js/Date.now))}))
+          :state (player/told media (:player @store) tab (js/Date.now))}))
 
-(declare act! autoplay! press! play-id! resume!)
+(defn telling
+  "The media state that this tab would post now of the player in `store`,
+  or nil while the player isn't in the page."
+  [store]
+  (some-> (element) media/state (player/told (:player @store) tab (js/Date.now))))
+
+(declare act! autoplay! clock! play! press! play-id! resume!)
 
 ;; An earlier step can load another episode, e.g. at the outro. A seek
 ;; meant for the episode before mustn't move it.
@@ -127,15 +134,17 @@
          (zipmap moves (repeat #(press! store %)))))
 
 ;; A play/pause key asks for play while this tab's element is paused, as
-;; it is while another tab plays. In that case it pauses the other tab,
-;; like the player's button.
+;; it is while it plays elsewhere. In that case it does what the player's
+;; button does.
 (defn play-key!
-  "Pause the playback that the player in `store` shows in another tab, or
-  else resume it here."
+  "Pause the playback that the player in `store` shows in another tab,
+  take over the one on another device, or else resume it here."
   [store]
-  (if (player/elsewhere (:player @store))
-    (act! store [:pause])
-    (resume! store)))
+  (let [{:keys [player]} @store]
+    (cond
+      (player/another-device player) (play! store {:id (player/shown-id player)} nil)
+      (player/elsewhere player)      (act! store [:pause])
+      :else                          (resume! store))))
 
 (defn key-handlers
   "The handlers of the keys pressed in the player in `store`, which act on
@@ -371,20 +380,27 @@
 
 (defn changed!
   "Keep the element's `media` state in the player in `store`, to the whole
-  second, and show any wait for data. As it starts to play, make its
-  episode current. While it plays, and as it pauses, post each change to
-  the other tabs. Once it plays with the data to go on, read the
-  episode's other files, if that's due."
+  second, and show any wait for data. As it starts to play, note when,
+  and make its episode current. While it plays, and as it pauses, post
+  each change to the other tabs. Once it plays with the data to go on,
+  read the episode's other files, if that's due."
   [store media]
-  (let [old   (get-in @store [:player :media])
-        shown (player/whole-seconds media)]
+  (let [old     (get-in @store [:player :media])
+        shown   (player/whole-seconds media)
+        starts? (and (false? (:paused shown)) (not (false? (:paused old))))]
     (staged! media)
     (when (not= shown old)
-      (swap! store assoc-in [:player :media] shown)
-      (when (and (false? (:paused shown)) (not (false? (:paused old))))
+      (swap! store update :player
+             #(cond-> (assoc % :media shown)
+                starts? (assoc :started (player/start % (js/Date.now)))))
+      (when starts?
         (current! store))
       (when (or (false? (:paused shown)) (false? (:paused old)))
-        (tell! store media)))
+        (tell! store media))
+      ;; another device's playback tells of itself only every few seconds,
+      ;; so its clock starts here, as this element makes way for it
+      (when (not= (:paused shown) (:paused old))
+        (clock! store)))
     (buffering! store shown)
     (when (player/steady? (:player @store))
       (read-library-files! store (get-in @store [:player :id])))))
@@ -504,8 +520,8 @@
 (defn play-id!
   "Play the library's episode `id` in the player in `store`, from `t`
   seconds if given and before its end. Otherwise it goes on from where
-  another tab plays it, at that tab's rate, or from where the player or
-  the listener left it."
+  another tab or device plays it, at the rate there, or from where the
+  player or the listener left it."
   [store id t]
   (let [{p :player :as state} @store
         there                 (let [there (player/elsewhere p)]
@@ -630,20 +646,21 @@
   "Carry out the `command` on the playback that the player in `store`
   shows: in the other tab while it plays there, or else here. The volume
   and mute change here as well, since this tab's slider shows the level
-  that the browser keeps."
+  that the browser keeps. They're all that changes while another device
+  plays, which no command reaches."
   [store [kind details :as command]]
-  (if (player/elsewhere (:player @store))
-    (do (swap! store assoc-in [:player :seeking] (when (= :drag kind) (:seek-time details)))
-        (post! {:type :command :command command})
-        (when (#{:volume :mute} kind)
-          (command! store command)))
-    (command! store command)))
+  (let [there (player/elsewhere (:player @store))]
+    (when (and there (not (:device there)))
+      (swap! store assoc-in [:player :seeking] (when (= :drag kind) (:seek-time details)))
+      (post! {:type :command :command command}))
+    (when (or (nil? there) (#{:volume :mute} kind))
+      (command! store command))))
 
 (declare ticked!)
 
 (defn clock!
   "Move the clock of the player in `store` on once a second while another
-  tab plays, or else stop it."
+  tab or device plays, or else stop it."
   [store]
   (let [moving? (some? (player/elsewhere (:player @store)))]
     (cond
@@ -673,14 +690,24 @@
       (follow! store elsewhere)
       (clock! store))))
 
+;; Spotify keeps one playback for an account too: its API has one playback
+;; state with one active device, and a transfer moves it.
+;; https://developer.spotify.com/documentation/web-api/reference/transfer-a-users-playback
 (defn told!
-  "Take the media `state` that another tab posted into the player in
-  `store` if it's newer: keep it while that tab plays, or else follow it
-  to where it stopped."
+  "Take the media `state` that another tab or device told into the player
+  in `store` if it's newer: keep it while it plays there, or else follow
+  it to where it stopped. This tab's element pauses when the other one
+  took the playback over. A device's episode that the library doesn't
+  have yet isn't kept, since the player couldn't show it."
   [store state]
-  (let [now                 (js/Date.now)
-        {:keys [elsewhere]} (:player @store)
-        newer               (player/heard elsewhere state now)]
+  (let [now                            (js/Date.now)
+        {:keys [elsewhere] :as player} (:player @store)
+        newer                          (if (and (:device state)
+                                                (not (player/playback @store (:id state))))
+                                         elsewhere
+                                         (player/heard elsewhere state now))]
+    (when (player/taken-over? player state now)
+      (some-> (element) media/pause!))
     (cond
       (identical? newer elsewhere)
       nil

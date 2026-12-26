@@ -3,7 +3,7 @@
             [dk.simongray.podcast.app.library :as library]
             [dk.simongray.elektrolyt.library.queue-test :as queue-test]
             [dk.simongray.elektrolyt.player :as player]
-            [dk.simongray.elektrolyt.player-test :refer [id lib state]]
+            [dk.simongray.elektrolyt.player-test :refer [id lib playing-on-a-phone state]]
             [dk.simongray.elektrolyt.player.ui :as player-ui]
             [dk.simongray.elektrolyt.ui.controls :as controls]
             [dk.simongray.elektrolyt.ui.icons :as icons]
@@ -90,8 +90,30 @@
 (deftest an-episode-without-a-title
   (is (= [["Untitled episode" "Untitled episode"]]
          (map (juxt (comp :title second) last)
-              (take 1 (elements :a (player-ui/now-playing {} 0 "/e" "/s")))))
+              (take 1 (elements :a (player-ui/now-playing {} 0 "/e" "/s" nil)))))
       "has a name for its link nonetheless"))
+
+(deftest an-episode-that-another-device-plays
+  (let [x (player-ui/region
+           (-> (state {:media     {:paused true :current-time 30 :duration 3600 :playback-rate 1}
+                       :elsewhere (assoc playing-on-a-phone :id id :duration 3600)
+                       :now       12000})
+               (assoc-in [:library :profile :devices "phone" :name] "Phone")))]
+    (is (re-find #"^Playing on Phone" (text-of (last (elements :p (elements :div.player-title x)))))
+        "says where, first in the line under the title, so that it's never the part cut off")
+    (is (= [:p.visually-hidden {:role "status"} "Playing on Phone."]
+           (first (elements :p.visually-hidden x)))
+        "and a screen reader hears it as it changes")
+    (is (= 112 (:value (attributes-of "player-position" x))) "at the position that it has come to there")
+    (is (= [["Back 15 seconds" "true"] ["Play here" nil] ["Forward 30 seconds" "true"] ["Mute" nil]
+            ["Previous chapter" "true"] ["Next chapter" "true"]]
+           (map (juxt text-of (comp :aria-disabled second)) (buttons x)))
+        "with Play here, and what would act there marked as unable to, since no command reaches a device")
+    (is (= [[:player/play {:id id} nil]]
+           (some #(when (= "Play here" (text-of %)) (get-in % [1 :on :click])) (buttons x)))
+        "which takes the episode over")
+    (is (= [true true] (map #(:disabled (attributes-of % x)) ["player-position" "player-speed"]))
+        "and the seek bar and the speed only show what they are there")))
 
 (deftest what-plays-next
   (let [x    (player-ui/up-next (queue-test/state true 1 2 3 4))

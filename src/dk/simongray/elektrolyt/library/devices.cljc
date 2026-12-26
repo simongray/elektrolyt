@@ -74,12 +74,17 @@
               :behind?     (contains? behind id)})
            (sort-by #(- (or (some-> % :last-active inst-ms) 0)))))))
 
+(defn device-name
+  "The name of the device `id` among the devices of `state`, also once it
+  has left, or nil before it has one."
+  [{:keys [library] :as state} id]
+  (get-in library [:profile :devices id :name]))
+
 (defn own-name
   "The name of this browser among the devices of `state`, also once it has
   left, or nil before it has one."
   [{:keys [library] :as state}]
-  (let [{:keys [device devices]} (:profile library)]
-    (get-in devices [device :name])))
+  (device-name state (get-in library [:profile :device])))
 
 (defn renamed
   "The change that names this browser `s` for the other devices, or nil

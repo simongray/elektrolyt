@@ -96,8 +96,7 @@ something in front that only your own network reaches. Set
 - **A reverse proxy** that you already run there can serve it under a name
   of your own, e.g. http://elektrolyt.pi. Over plain HTTP, a browser
   leaves out what it keeps for secure pages, e.g. Web Locks. The app and
-  its sync still work, but a second tab that plays doesn't pause the
-  first.
+  its sync still work.
 - **Tailscale Serve** serves it over HTTPS under the machine's name on
   your tailnet, e.g. at https://pi.example.ts.net:8443/, so name that in
   `ELEKTROLYT_NAMES`. This needs HTTPS certificates switched on for the
@@ -141,8 +140,11 @@ back to its page, a few seconds after a change, and when you leave the
 page before a change has synced. While an episode plays, its position
 changes all the time, so the syncs are five minutes apart. Between its
 syncs, a page that's in view reads what your other devices wrote every
-15 seconds, so their changes show without a reload. Each device fetches
-the feeds itself. The server that
+15 seconds, so their changes show without a reload. While an episode
+plays on one device, the players of the others say where, e.g. Playing
+on iPhone, and show its position. Their Play here takes the episode
+over from there, and the first device pauses within 15 seconds. Each
+device fetches the feeds itself. The server that
 `(start!)` and `(listen!)` run keeps a sync folder too, so the browsers on
 your own machine sync with each other.
 

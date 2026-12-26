@@ -233,7 +233,38 @@
       (reset! posts [])
       (press here :play)
       (press here :seekforward)
-      (is (empty? @posts) "or else on this tab's own"))))
+      (is (empty? @posts) "or else on this tab's own")
+      (let [played (atom [])
+            there  (assoc here :elsewhere player-test/playing-on-a-phone :now 12000)]
+        (with-redefs [audio/play! (fn [_ playable t] (swap! played conj [playable t]))]
+          (press there :play)
+          (press there :seekforward)
+          (press there :pause))
+        (is (= [[{:id [:feed "ep"]} nil]] @played) "and Play takes over what another device plays")
+        (is (empty? @posts) "which no other key reaches")))))
+
+(deftest what-another-device-tells
+  (let [phone  (assoc player-test/playing-on-a-phone :id player-test/id :at (js/Date.now))
+        later  (assoc phone :started (+ 60000 (js/Date.now)))
+        paused (atom 0)
+        store  #(atom (player-test/state %))]
+    (with-redefs [audio/element (constantly #js {})
+                  media/pause!  (fn [_] (swap! paused inc))
+                  audio/clock!  (constantly nil)]
+      (let [idle (store {:media {:paused true :current-time 30}})]
+        (audio/told! idle phone)
+        (is (= phone (player/another-device (:player @idle))) "shows in a player that's paused")
+        (audio/told! idle (assoc phone :id ["elsewhere" "gone"] :tab "another"))
+        (is (= phone (get-in @idle [:player :elsewhere]))
+            "unless the library doesn't have its episode yet")
+        (is (zero? @paused)))
+      (let [plays (store {:started (js/Date.now)})]
+        (audio/told! plays phone)
+        (is (zero? @paused) "and leaves an element that began to play after it alone")
+        (audio/told! plays later)
+        (is (= 1 @paused) "but pauses one that it took over from, by beginning later")
+        (audio/told! plays (assoc later :id ["elsewhere" "gone"]))
+        (is (= 2 @paused) "also with an episode that the library doesn't have yet")))))
 
 (deftest a-link-past-the-end
   (let [store (atom (player-test/state {:media {:paused true :current-time 75}}))

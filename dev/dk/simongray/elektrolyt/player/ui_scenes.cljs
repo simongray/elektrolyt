@@ -77,6 +77,16 @@
                                        :current-time 900)
                      :now       0})))
 
+(defscene playing-on-another-device
+  "The playback of another of the listener's devices, 15 minutes in, which
+  this device's player shows, with Play here to take it over. No command
+  reaches a device, so the rest only shows what it is there."
+  (ui/page (-> (playing {:media     (assoc media :paused true)
+                         :elsewhere (assoc media :id id :tab "other" :device "phone" :at 0 :changed 0
+                                           :current-time 900)
+                         :now       0})
+               (assoc-in [:library :profile :devices "phone" :name] "Safari on iPhone"))))
+
 (defscene a-play-that-the-browser-refused
   "A play before the page may play, e.g. after a reload, which the
   listener's own press starts."

@@ -363,7 +363,8 @@
 
 (nxr/register-effect! :devices/remove
   (fn [_ store id]
-    (changed! store (devices/removed @store id))))
+    (changed! store (devices/removed @store id))
+    (sync/forget-playing! store id)))
 
 (nxr/register-effect! :devices/leave
   (fn [_ store]

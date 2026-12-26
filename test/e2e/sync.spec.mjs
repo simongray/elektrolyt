@@ -2,7 +2,8 @@
 // through the sync folder that the server keeps at /dav/: as it starts, a
 // few seconds after a change, when its page is shown again, and when it's
 // hidden with a change that hasn't synced. Between its syncs, a page that's
-// visible reads what the other wrote every few seconds.
+// visible reads what the other wrote every few seconds, and so does one
+// that plays, which also writes where it is for the other's player.
 //
 // The test opens a server of its own, with a sync folder for this browser
 // alone (playwright.config.mjs), under the full address of each page.
@@ -12,11 +13,22 @@ import { test, expect, announcement, episodePath, episodes, navLink, openQueue, 
 
 const [first] = episodes;
 
+/** The addresses of the documents in the sync folder at the `origin`. */
+async function syncDocuments(request, origin) {
+  const listing = await request.fetch(`${origin}/dav/`, { method: 'PROPFIND', headers: { Depth: '1' } });
+  return [...(await listing.text()).matchAll(/href>([^<]*\/dav\/[^<\/]+)</g)]
+    .map(([, path]) => new URL(path, origin).href);
+}
+
 /** Delete the documents of the sync folder at the `origin`, e.g. those of an earlier try of the test. */
 async function emptySyncFolder(request, origin) {
-  const listing = await request.fetch(`${origin}/dav/`, { method: 'PROPFIND', headers: { Depth: '1' } });
-  const paths = [...(await listing.text()).matchAll(/href>([^<]*\/dav\/[^<\/]+)</g)].map(([, path]) => path);
-  for (const path of paths) await request.delete(new URL(path, origin).href);
+  for (const url of await syncDocuments(request, origin)) await request.delete(url);
+}
+
+/** The profiles in the sync folder at the `origin` as one text, which changes when a device syncs a change. */
+async function profiles(request, origin) {
+  const urls = (await syncDocuments(request, origin)).filter(url => url.endsWith('.edn'));
+  return (await Promise.all(urls.map(async url => (await request.get(url)).text()))).join();
 }
 
 /** The seconds that the player's audio element in the `page` is at, or 0 without one. */
@@ -25,7 +37,7 @@ function position(page) {
 }
 
 test('a second device takes up what the first subscribed to, queued and played', async ({ page, browser, show, request }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const origin = `http://localhost:${JSON.parse(process.env.E2E_SYNC_PORTS)[testInfo.project.name]}`;
   await emptySyncFolder(request, origin);
 
@@ -67,7 +79,9 @@ test('a second device takes up what the first subscribed to, queued and played',
   const player = other.getByRole('region', { name: 'Player' });
   await player.getByRole('button', { name: 'Play', exact: true }).click();
   await playsPast(other, 4);
+  const before = await profiles(request, origin);
   await seemHidden(other, true);
+  await expect.poll(() => profiles(request, origin), { timeout: 30_000 }).not.toBe(before);
 
   // And the first device's player, which never played, takes the episode
   // up near there once its page is shown again, while the second plays
@@ -81,8 +95,27 @@ test('a second device takes up what the first subscribed to, queued and played',
     }).toPass({ timeout: 45_000 });
     expect(await position(page)).toBeLessThan(30);
   }
+
+  // The first device's player says where the episode plays, and its Play
+  // here takes it over from where it is. The second device, still hidden,
+  // hears of it within seconds, pauses, and says where it plays now.
+  await seemHidden(page, false);
+  const mine = page.getByRole('region', { name: 'Player' });
+  await expect(mine.getByText(/^Playing on /).first()).toBeVisible({ timeout: 45_000 });
+  await expect(mine.getByRole('status')).toHaveText(/^Playing on .+\.$/);
+  await mine.getByRole('button', { name: 'Play here' }).click();
+  await expect(mine.getByRole('button', { name: 'Pause' })).toBeVisible();
+  expect(await position(page)).toBeGreaterThan(4);
+  await expect(player.getByRole('status')).toHaveText(/^Playing on .+\.$/, { timeout: 45_000 });
+  expect(await other.evaluate(() => document.querySelector('#player audio').paused)).toBe(true);
+
+  // and once the first pauses, the second's player goes to where it
+  // stopped, so that its Play would go on from there
   await seemHidden(other, false);
-  await player.getByRole('button', { name: 'Pause' }).click();
+  await mine.getByRole('button', { name: 'Pause' }).click();
+  const stopped = await position(page);
+  await expect(player.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 45_000 });
+  expect(Math.abs(await position(other) - stopped)).toBeLessThan(2);
 
   // Settings says when this browser last synced, and syncs it at a press
   await page.goto(`${origin}/settings`);
