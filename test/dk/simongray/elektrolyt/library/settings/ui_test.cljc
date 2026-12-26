@@ -34,9 +34,7 @@
         at     #?(:clj (java.util.Date. 1000000) :cljs (js/Date. 1000000))
         synced #(assoc-in state [:library :sync] {:at at :failures %})
         hint   #(text-of (by-id (settings-ui/syncing %) :p "sync-now-hint"))]
-    (is (nil? (settings-ui/syncing {:library inbox-test/lib}))
-        "is there only where this browser has a way to sync")
-    (is (re-find #"^Each browser that opens the app here "
+    (is (re-find #"^A folder that the app's server keeps\. "
                  (text-of (by-id (settings-ui/syncing state) :p "sync-way-hint")))
         "with a row for the way, e.g. the folder that the server keeps")
     (is (= ["Subscriptions" "Sync" "This browser"]
@@ -53,6 +51,67 @@
              (text-of (elements :p.settings-status
                                 (settings-ui/syncing
                                  (assoc state :settings-status {:group :sync :text "Syncing…"})))))))))
+
+(deftest the-way-of-the-sync-group
+  (let [state   {:library inbox-test/lib :server {:sync-folder? true} :can-pick? true}
+        group   settings-ui/syncing
+        options #(map (comp :value second) (elements :option (by-id (group %) :select "sync-way")))
+        folder  {:kind :folder :name "Podcasts" :permission :granted}
+        webdav  {:kind :webdav :url "https://dav.example/p/" :username "simon" :password "kept"}]
+    (testing "a choice of the kinds that this browser can sync"
+      (is (= ["server" "folder" "webdav" "files"] (options state)))
+      (is (= "server" (chosen (group state) "sync-way")) "at the server's folder, where it keeps one")
+      (is (= ["server" "webdav" "files"] (options (dissoc state :can-pick?)))
+          "without a folder where the browser can't pick one")
+      (is (= ["none" "webdav" "files"] (options {:library inbox-test/lib})))
+      (is (= "none" (chosen (group {:library inbox-test/lib}) "sync-way"))
+          "and at nothing on a server that keeps no folder")
+      (is (= [[:ways/kind [:event/target-keyword]]]
+             (get-in (by-id (group state) :select "sync-way") [1 :on :change]))))
+    (testing "a browser without a way has the choice alone"
+      (is (empty? (elements :button (group {:library inbox-test/lib}))))
+      (is (nil? (by-id (group {:library inbox-test/lib}) :input "device-name"))))
+    (testing "a folder, by its name, with the button that picks another"
+      (let [x (group (assoc state :way folder))]
+        (is (= "folder" (chosen x "sync-way")))
+        (is (= "Podcasts" (text-of (by-id x :p "sync-folder-hint"))))
+        (is (= ["Choose another" "Stop syncing"] (map text-of (elements :button x))))))
+    (testing "whose permission lapsed, with the button that asks for it again, and no sync meanwhile"
+      (let [x (group (assoc state :way (assoc folder :permission :prompt)))]
+        (is (= "The browser needs your permission for Podcasts again."
+               (text-of (by-id x :p "sync-folder-hint"))))
+        (is (= ["Allow" "Choose another"] (map text-of (elements :button x))))
+        (is (nil? (by-id x :p "sync-now-hint")))))
+    (testing "a kind that the listener is choosing asks for what it needs, while the browser syncs as before"
+      (let [x (group (assoc state :way-draft {:kind :folder}))]
+        (is (= "folder" (chosen x "sync-way")))
+        (is (= "None chosen yet." (text-of (by-id x :p "sync-folder-hint"))))
+        (is (some #{"Choose a folder"} (map text-of (elements :button x))))
+        (is (some? (by-id x :p "sync-now-hint"))))
+      (let [x (group (assoc state :way-draft {:kind :webdav :url "https://dav.example/p/"}))]
+        (is (= ["sync-address" "sync-username" "sync-password"]
+               (keep (comp #{"sync-address" "sync-username" "sync-password"} :id second) (elements :input x))))
+        (is (= "https://dav.example/p/" (:value (second (by-id x :input "sync-address")))))
+        (is (nil? (:aria-describedby (second (by-id x :input "sync-username"))))
+            "a field without a hint is described by none")
+        (is (= [[:ways/connect]]
+               (some #(when (= "Connect" (text-of %)) (get-in % [1 :on :click])) (elements :button x))))))
+    (testing "a WebDAV folder that the browser keeps, by its address and its user, never its password"
+      (let [x (group (assoc state :way webdav))]
+        (is (= ["https://dav.example/p/" "simon" ""]
+               (map #(:value (second (by-id x :input %))) ["sync-address" "sync-username" "sync-password"])))
+        (is (= "password" (:type (second (by-id x :input "sync-password")))))
+        (is (= "typed" (:value (second (by-id (group (assoc state :way webdav :way-draft {:username "typed"}))
+                                              :input "sync-username"))))
+            "with what the listener has typed over it")))
+    (testing "by hand, a button that saves this browser's document and an input that loads the folder"
+      (let [x (group (assoc state :way {:kind :files}))]
+        (is (= [[:ways/save]] (get-in (first (elements controls/button x)) [1 :on :click])))
+        (is (= [true true [[:ways/load]]]
+               ((juxt :webkitdirectory :multiple (comp :change :on))
+                (second (by-id x :input.visually-hidden "sync-load")))))
+        (is (nil? (by-id x :p "sync-now-hint")) "and no sync that runs by itself")
+        (is (some? (by-id x :input "device-name")) "but its name among the devices")))))
 
 (deftest the-devices-of-the-sync-group
   (let [both  (devices-test/synced devices-test/mac devices-test/phone 3000)
@@ -83,11 +142,12 @@
 
 (deftest the-settings-page
   (let [x (settings-ui/content {:library inbox-test/lib})]
-    (is (= ["Appearance" "Playback" "Recommendations" "Search" "Special settings" "Subscriptions" "This browser"]
+    (is (= ["Appearance" "Playback" "Recommendations" "Search" "Special settings" "Subscriptions" "Sync"
+            "This browser"]
            (map text-of (elements :h2 (elements :legend x))))
         "each group a fieldset, its heading in its legend")
     (is (= [["appearance" -1] ["playback" -1] ["recommendations" -1] ["search" -1]
-            ["special" -1] ["subscriptions" -1] ["this-browser" -1]]
+            ["special" -1] ["subscriptions" -1] ["sync" -1] ["this-browser" -1]]
            (map #((juxt :id :tabindex) (second %)) (elements :h2 x)))
         "which a link to the group names, and which takes the focus")
     (is (= "/settings#search" (settings-ui/group-href :search)))
@@ -122,7 +182,7 @@
     (let [[_ attrs] (by-id x :input "alternative-feeds")]
       (is (= ["switch" true] ((juxt :role :checked) attrs)) "drpodcast.nu's episodes, on at first")
       (is (= [[:settings/prefer ::settings/alternative-feeds? [:event/target-checked]]] (get-in attrs [:on :change]))))
-    (is (= 2 (count (filter #(= "status" (:role (second %))) (elements :p.settings-status x))))
+    (is (= 3 (count (filter #(= "status" (:role (second %))) (elements :p.settings-status x))))
         "a status line under the rows of each group that has buttons")))
 
 (deftest a-failure-on-settings
@@ -173,5 +233,5 @@
         headings       #(map text-of (elements :h2 %))]
     (is (= ["Appearance" "Playback" "Recommendations"] (headings left))
         "how the app looks and plays on the left")
-    (is (= ["Search" "Special settings" "Subscriptions" "This browser"] (headings right))
+    (is (= ["Search" "Special settings" "Subscriptions" "Sync" "This browser"] (headings right))
         "and where shows come from and where they're kept on the right")))

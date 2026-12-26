@@ -56,6 +56,31 @@
                            :settings-status {:group :sync :text "Couldn't sync."}
                            :storage         {:supported? true :persisted? true :usage 12345678}})))
 
+(defscene syncing-through-a-folder
+  "The Sync group of a browser that syncs through a picked folder, after
+  the browser's permission for the folder has lapsed."
+  (ui/page (settings-page {:server    {:sync-folder? true}
+                           :can-pick? true
+                           :way       {:kind :folder :name "Podcasts" :permission :prompt}
+                           :library   synced
+                           :storage   {:supported? true :persisted? true :usage 12345678}})))
+
+(defscene choosing-a-webdav-folder
+  "The Sync group while the listener sets up a WebDAV folder. The browser
+  still syncs through the server's folder until they press Connect."
+  (ui/page (settings-page {:server    {:sync-folder? true}
+                           :can-pick? true
+                           :way-draft {:kind :webdav :url "https://cloud.example/dav/Podcasts/" :username "simon"}
+                           :library   synced
+                           :storage   {:supported? true :persisted? true :usage 12345678}})))
+
+(defscene syncing-by-hand
+  "The Sync group of a browser that syncs by hand, on a server that keeps
+  no sync folder."
+  (ui/page (settings-page {:way     {:kind :files}
+                           :library synced
+                           :storage {:supported? true :persisted? true :usage 12345678}})))
+
 (defscene a-browser-that-left
   "The Sync group of a browser that stopped syncing, or that another
   device removed."

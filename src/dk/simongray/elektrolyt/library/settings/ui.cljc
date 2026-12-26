@@ -209,8 +209,8 @@
    (time-ui/date-text inst) " at " (time-ui/time-text inst)])
 
 (defn last-synced
-  "What the Sync group says of the `last-sync`, as devices/last-sync has
-  it: when this browser last synced, or that it couldn't."
+  "The Sync group's sentence about `last-sync`, a map from
+  devices/last-sync: when this browser last synced, or that it couldn't."
   [{:keys [at failed?] :as last-sync}]
   (cond
     (nil? last-sync) "This browser hasn't synced yet."
@@ -218,41 +218,142 @@
                            ". It tries again by itself.")
     :else            (list "This browser last synced on " (date-time at) ".")))
 
-;; A browser syncs one way at a time, like Joplin with its target and
-;; AntennaPod with its provider, so one row names the way
-;; https://joplinapp.org/help/apps/sync/
-;; https://antennapod.org/documentation/general/synchronization
-(defn way-row
-  "The row of the `way` that this browser syncs, as devices/way has it."
-  [{:keys [kind] :as way}]
-  (case kind
-    :server (setting/action "sync-way" "Through this server"
-                            (str "Each browser that opens the app here is one of "
-                                 "your devices. They sync through a folder that "
-                                 "the server keeps."))))
+(def kind-names
+  "The menu's name for each kind of way, and for none."
+  {:server "This server"
+   :folder "A folder"
+   :webdav "WebDAV"
+   :files  "By hand"
+   :none   "Nothing"})
+
+(def kind-hints
+  "The hint under the menu for each kind of way, and for none."
+  {:server (str "A folder that the app's server keeps. Each browser that "
+                "opens the app here is one of your devices.")
+   :folder (str "A folder on this computer that a sync client keeps in step "
+                "on your devices, e.g. Dropbox or iCloud Drive.")
+   :webdav (str "A folder on a server of yours, e.g. Nextcloud. The server "
+                "has to let this page in.")
+   :files  (str "For a browser that can't open a folder. You save and load "
+                "the documents yourself.")
+   :none   "This browser doesn't sync."})
+
+;; The folder picker only opens from a click. The browser's permission for
+;; the folder can lapse between visits, and renewing it takes a click too.
+;; https://developer.chrome.com/docs/capabilities/web-apis/file-system-access#stored_file_or_directory_handles_and_permissions
+(defn folder-row
+  "The row of the sync folder in `way`, or of a folder still to pick if
+  `way` is nil: the folder's name, the button that picks one, and the
+  button that renews the browser's permission if it has lapsed."
+  [{:keys [name permission] :as way}]
+  (let [lapsed? (and way (not= :granted permission))
+        button  (fn [action words]
+                  [:button {:type             "button"
+                            :aria-describedby (setting/hint-id "sync-folder")
+                            :on               {:click [action]}}
+                   words])]
+    (setting/action "sync-folder" "Folder"
+                    (cond
+                      (nil? way) "None chosen yet."
+                      lapsed?    (str "The browser needs your permission for " name " again.")
+                      :else      name)
+                    (when lapsed?
+                      (button [:ways/allow] "Allow"))
+                    (button [:ways/pick] (if way "Choose another" "Choose a folder")))))
+
+;; Nextcloud and Fastmail both issue app passwords for WebDAV, which the
+;; listener can revoke without changing their own password
+;; https://github.com/simongray/like-minded/blob/master/doc/providers.md#webdav-servers-as-of-september-2026
+(defn webdav-rows
+  "The rows of the WebDAV folder in `way`, with what the listener has typed
+  since, the `draft`, on top: fields for the address, the user name and
+  the password, and the button that tries them."
+  [{:keys [url username] :as way} draft]
+  (let [as-typed {:autocapitalize "none" :spellcheck "false"}]
+    (list
+     (setting/text "sync-address" "Address"
+                   "The WebDAV address of the folder, which the server's own settings show."
+                   (:url draft url)
+                   [:ways/draft :url [:event/target-value]]
+                   (assoc as-typed :inputmode "url"))
+     (setting/text "sync-username" "User name" nil
+                   (:username draft username)
+                   [:ways/draft :username [:event/target-value]]
+                   (assoc as-typed :autocomplete "username"))
+     (setting/text "sync-password" "Password"
+                   "An app password, where the server gives them. It's kept in this browser."
+                   nil
+                   [:ways/draft :password [:event/target-value]]
+                   {:type "password" :autocomplete "current-password"})
+     (setting/action "sync-connect" "Sync through this folder"
+                     "Tries the folder first, by writing a document and removing it."
+                     [:button {:type             "button"
+                               :aria-describedby (setting/hint-id "sync-connect")
+                               :on               {:click [[:ways/connect]]}}
+                      "Connect"]))))
+
+(defn by-hand-rows
+  "The rows for syncing by hand: the button that saves this browser's
+  document, and the file input that loads the shared folder."
+  []
+  (list
+   (setting/action "sync-save" "Save this browser's document"
+                   (str "Saves a file to put in the folder that your devices "
+                        "share. Save again when you've listened here.")
+                   [controls-ui/button {:icon             icons/download-simple
+                                        :aria-describedby (setting/hint-id "sync-save")
+                                        :on               {:click [[:ways/save]]}}
+                    "Save"])
+   (setting/file "sync-load" "Load the folder"
+                 "Reads the documents of your other devices from it."
+                 {:webkitdirectory true
+                  :multiple        true
+                  :on              {:change [[:ways/load]]}}
+                 "Choose the folder")))
+
+(defn way-rows
+  "The rows for how this browser syncs in `state`: the menu of kinds, and
+  under it the rows of the selected kind, e.g. its folder. The selected
+  kind is the one that the listener is setting up, if any, and otherwise
+  the one that the browser syncs through."
+  [state]
+  (let [{:keys [way-draft]} state
+        way   (devices/way state)
+        kind  (or (:kind way-draft) (:kind way) :none)
+        kinds (cond->> (devices/kinds state)
+                (not (get-in state [:server :sync-folder?])) (cons :none))
+        own   (when (= kind (:kind way)) way)]
+    (list
+     (setting/row "sync-way"
+                  [:label {:for "sync-way"} "Sync through"]
+                  (kind-hints kind)
+                  (controls-ui/select "sync-way" (map (juxt identity kind-names) kinds) kind
+                                      [:ways/kind [:event/target-keyword]]
+                                      {:aria-describedby (setting/hint-id "sync-way")}))
+     (case kind
+       :folder (folder-row own)
+       :webdav (webdav-rows own way-draft)
+       :files  (by-hand-rows)
+       nil))))
 
 (defn own-row
-  "The row of this browser among the devices in `state`, with its name
-  for the listener to change."
+  "The row of this browser among the devices in `state`: a field with its
+  name, which the listener can change."
   [state]
-  (let [id "device-name"]
-    (setting/row id
-                 [:label {:for id} "This browser"]
-                 "The name that your other devices show for it."
-                 [:input {:type             "text"
-                          :id               id
-                          :value            (or (devices/own-name state) "")
-                          :autocomplete     "off"
-                          :aria-describedby (setting/hint-id id)
-                          :on               {:change [[:devices/rename [:event/target-value]]]}}])))
+  (setting/text "device-name" "This browser"
+                "The name that your other devices show for it."
+                (devices/own-name state)
+                [:devices/rename [:event/target-value]]
+                {}))
 
-;; WhatsApp lists the linked devices with when each was last active, and
-;; logs one out from the list or from the device itself. Here those are
-;; Remove and Stop syncing.
+;; WhatsApp lists the linked devices with the time that each was last
+;; active. A device can be logged out from the list or from the device
+;; itself, which here are Remove and Stop syncing.
 ;; https://faq.whatsapp.com/378279804439436
 (defn device-row
-  "The row of another of the listener's devices, as devices/others has it:
-  its name, when it was last active, and the button that removes it."
+  "The row of `device`, one of the listener's other devices from
+  devices/others: its name, when it was last active, and the button that
+  removes it."
   [{:keys [id name last-active behind?] :as device}]
   (let [row-id (str "device-" id)
         title  (or name "A browser without a name")]
@@ -266,26 +367,28 @@
                                          :on               {:click [[:devices/remove id]]}}
                      "Remove" [:span.visually-hidden " " title]])))
 
-;; Firefox's settings have the same pair: its sync runs by itself at
-;; intervals, and a Sync now button runs one at once
+;; Firefox's settings pair the two in the same way: sync runs on its own
+;; at intervals, and a Sync now button runs one at once
 ;; https://support.mozilla.org/en-US/kb/how-do-i-set-sync-my-computer
 ;;
-;; The rows share one container. With the devices in a list of their own
-;; between two containers, Chrome 152 drew none of the first one's rows
-;; once the list gained a row, until something else laid the page out.
+;; All the rows share one container. When the devices had a list of their
+;; own between two containers, Chrome 152 stopped drawing the first
+;; container's rows once the list gained a row, until something else
+;; triggered a layout.
 (defn syncing
-  "The sync of this browser with the listener's other devices in `state`:
-  when it last synced, a button that syncs it now, the way that it syncs,
-  the devices, and a button that stops it. A browser that has left has
-  the button that syncs it again instead. It's nil where the browser has
-  no way to sync."
+  "The Sync group for `state`: when this browser last synced, a button
+  that syncs now, how it syncs, the listener's devices, and a button that
+  stops syncing. Sync now and Stop syncing are left out when the browser
+  doesn't sync on its own, e.g. when the listener syncs by hand. A browser
+  that has left the sync gets a button that joins it again instead."
   [state]
-  (when-let [way (devices/way state)]
+  (let [way   (devices/way state)
+        runs? (devices/runs? way)]
     (setting/group
      :sync "Sync"
      [:p "Your subscriptions, queue, play progress and most settings follow "
-      "you to your other devices. A device that you remove stops syncing "
-      "until you turn sync on again there."]
+      "you to your other devices that sync the same way. A device that you "
+      "remove stops syncing until you turn sync on again there."]
      (if (devices/left? state)
        (setting/rows
         (setting/action "sync-join" "This browser doesn't sync"
@@ -296,22 +399,25 @@
                                   :on               {:click [[:devices/join]]}}
                          "Sync again"]))
        (setting/rows
-        (setting/action "sync-now" "Sync with your other devices"
-                        (last-synced (devices/last-sync state))
-                        [controls-ui/button {:icon             icons/arrows-clockwise
-                                             :aria-describedby (setting/hint-id "sync-now")
-                                             :on               {:click [[:library/sync]]}}
-                         "Sync now"])
-        (way-row way)
-        (own-row state)
-        (map device-row (devices/others state))
-        (setting/action "sync-leave" "Stop syncing in this browser"
-                        (str "Its library stays as it is, and your other "
-                             "devices stop waiting for it.")
-                        [:button {:type             "button"
-                                  :aria-describedby (setting/hint-id "sync-leave")
-                                  :on               {:click [[:devices/leave]]}}
-                         "Stop syncing"])))
+        (when runs?
+          (setting/action "sync-now" "Sync with your other devices"
+                          (last-synced (devices/last-sync state))
+                          [controls-ui/button {:icon             icons/arrows-clockwise
+                                               :aria-describedby (setting/hint-id "sync-now")
+                                               :on               {:click [[:library/sync]]}}
+                           "Sync now"]))
+        (way-rows state)
+        (when way
+          (list (own-row state)
+                (map device-row (devices/others state))))
+        (when runs?
+          (setting/action "sync-leave" "Stop syncing in this browser"
+                          (str "Its library stays as it is, and your other "
+                               "devices stop waiting for it.")
+                          [:button {:type             "button"
+                                    :aria-describedby (setting/hint-id "sync-leave")
+                                    :on               {:click [[:devices/leave]]}}
+                           "Stop syncing"]))))
      (status state :sync))))
 
 ;; Storage Standard, sections 7.1 and 8: a browser can clear a site's

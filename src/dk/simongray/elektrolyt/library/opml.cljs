@@ -180,10 +180,6 @@
 (defn export!
   "Download the subscriptions in `state` as an OPML file."
   [state]
-  (let [text (format.opml/emit (library/to-opml (:library state)))
-        url  (js/URL.createObjectURL (js/Blob. #js [text] #js {:type "text/x-opml"}))
-        a    (js/document.createElement "a")]
-    (set! (.-href a) url)
-    (set! (.-download a) library/opml-name)
-    (.click a)
-    (runtime/soon! #(js/URL.revokeObjectURL url))))
+  (runtime/download! library/opml-name
+                     (format.opml/emit (library/to-opml (:library state)))
+                     "text/x-opml"))

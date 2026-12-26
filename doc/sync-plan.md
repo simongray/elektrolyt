@@ -28,13 +28,13 @@ you want one.
 
 ## Where it stands
 
-Stages 1 to 6 are built, and the page treats the server's folder as one
-of several [ways to sync](#ways-to-sync). These things differ from the plan
-below:
+Stages 1 to 6 and 10 are built, so the server's folder is one of
+several [ways to sync](#ways-to-sync) that a browser can choose. These
+things differ from the plan below:
 
-- **The Sync group has a row for the way.** It's there when this browser
-  has a way to sync, rather than when the server keeps a folder. The
-  server's folder is the row "Through this server".
+- **The Sync group is always there,** with a menu of the ways to sync.
+  The server's folder is the option "This server", which is offered only
+  where the server has one.
 - **Sync has no status of its own in the store.** The group reads when
   this browser last synced from what the library already keeps for the
   next sync, which the tabs share. A sync that you ask for says how it
@@ -102,6 +102,24 @@ below:
   that moves on doesn't rewrite it. Podcast apps import such a list from
   a file rather than an address, so Export in Settings stays the way to
   hand one to an app, and the folder's copy is the backup.
+- **A browser chooses its way under Sync in Settings:** this server, a
+  folder, WebDAV, or by hand. A folder has to be picked and a WebDAV
+  server has to pass a trial write, and the browser syncs as before until
+  then. What you entered for one kind is kept when you switch to another.
+- **By hand is a kind of its own,** with Save and a folder to load, rather
+  than the fallback of the folder kind. A browser that can't open a
+  folder doesn't offer one.
+- **A WebDAV folder is reached from the page alone.** The other server has
+  to let the page in through CORS, and the app's server forwards nothing,
+  which the plan called the larger part. Settings says so when the trial
+  fails.
+- **What a device plays travels only through a server.** A sync client
+  carries a file in its own time and keeps every version of it, so a
+  device writes no playing document to a folder.
+- **The way is kept in IndexedDB,** in a database of its own, since a
+  folder's handle can't go in localStorage. The password is there in the
+  clear, like everything that a page keeps. It's only ever sent to the
+  server that you entered it for.
 
 
 ## Ways to sync
@@ -145,10 +163,10 @@ The libraries already cover these ways, and
 The stages share a few decisions, so that each adds to the same places.
 
 - **A way is data.** The server says only that it keeps a folder, as
-  `:sync-folder?`. From that, `devices/way` gives the way that this
-  browser syncs, a map of its kind. `library.sync` makes the backend of
-  that kind, and the Sync group shows its row. A new kind is added in
-  those three places.
+  `:sync-folder?`, and `library.ways` keeps what the listener chose in
+  this browser. From the two, `devices/way` returns a map of the kind and
+  what the kind needs. `library.sync` makes the backend for that map, and
+  the Sync group shows its rows. A new kind is added in those places.
 
 - **The model apart from the effects.** The effects stay in
   `library.sync`: the step, its timing and what it listens to. A new
@@ -349,8 +367,8 @@ What each way lacks beyond that:
 - **Files by hand** are two buttons rather than a way that a sync runs
   through by itself: Save this device's document, and Load the folder.
 
-You'd use none of the three today, so this stage waits. The case that
-you can see coming is a mobile app that syncs through iCloud, with the
+You'd use none of the three today. The case that you can see coming is
+a mobile app that syncs through iCloud, with the
 website syncing through the same folder. With iCloud Drive that's the
 second of the three, since the app's folder there is a folder on a Mac
 too. CloudKit, iCloud's database, isn't a folder, so it would need a

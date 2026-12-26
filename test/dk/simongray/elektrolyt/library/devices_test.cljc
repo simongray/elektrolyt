@@ -34,10 +34,87 @@
   (after (library/make "phone") [:devices/describe {:name "Safari on iPhone"}] 2000))
 
 (deftest the-way-that-a-browser-syncs
-  (is (= {:kind :server} (devices/way {:server {:sync-folder? true}}))
-      "the folder of a server that keeps one")
-  (is (nil? (devices/way {:server {:sync-folder? false}})))
-  (is (nil? (devices/way {})) "none before the server says what it offers"))
+  (let [server {:server {:sync-folder? true}}
+        folder {:kind :folder :name "Podcasts" :permission :granted}
+        webdav {:kind :webdav :url "https://dav.example/podcasts/"}]
+    (is (= {:kind :server} (devices/way server))
+        "the folder of a server that keeps one")
+    (is (nil? (devices/way {:server {:sync-folder? false}})))
+    (is (nil? (devices/way {})) "none before the server says what it offers")
+    (is (= folder (devices/way (assoc server :way folder)))
+        "or the one that the listener chose in this browser, in place of the server's")
+    (is (= webdav (devices/way {:way webdav})) "also on a server that keeps no folder")
+    (testing "what the listener gave for another kind stays with the way"
+      (is (= (assoc webdav :kind :server) (devices/way (assoc server :way (assoc webdav :kind :server)))))
+      (is (nil? (devices/way {:way (assoc webdav :kind :server)}))
+          "and the server's folder is no way where the server keeps none")
+      (is (nil? (devices/way {:way (dissoc webdav :kind)}))))
+    (testing "the kinds on offer, by what the server keeps and the browser can do"
+      (is (= [:server :folder :webdav :files] (devices/kinds (assoc server :can-pick? true))))
+      (is (= [:webdav :files] (devices/kinds {}))))
+    (testing "the browser syncs on its own through a server or a folder"
+      (is (= [true true true] (map devices/runs? [{:kind :server} folder webdav])))
+      (is (= [false false false]
+             (map devices/runs? [nil {:kind :files} (assoc folder :permission :prompt)]))
+          "not by hand, nor while the browser's permission for the folder has lapsed")
+      (is (devices/syncs? (assoc server :library mac)))
+      (is (not (devices/syncs? {:library mac :way {:kind :files}}))))
+    (testing "devices see each other's writes within seconds only through a server"
+      (is (= [true true false false false]
+             (map devices/live? [{:kind :server} webdav folder {:kind :files} nil]))))))
+
+(deftest the-address-of-a-folder-on-a-server
+  (is (= "https://dav.example/podcasts/" (devices/folder-url "https://dav.example/podcasts")))
+  (is (= "https://dav.example/podcasts/" (devices/folder-url "https://dav.example/podcasts/")))
+  (is (nil? (devices/folder-url "")))
+  (is (nil? (devices/folder-url nil))))
+
+(deftest the-webdav-folder-that-the-listener-asks-for
+  (let [kept {:kind     :files
+              :name     "Podcasts"
+              :url      "https://dav.example/podcasts/"
+              :username "simon"
+              :password "kept"}]
+    (is (= {:kind :webdav :url "https://dav.example/p/"}
+           (devices/webdav-way nil {:kind :webdav :url "https://dav.example/p"}))
+        "the address alone, for a server that asks for no user")
+    (is (= (assoc kept :kind :webdav) (devices/webdav-way kept nil))
+        "the kept folder as it was, with what the browser keeps for the other kinds")
+    (is (= "typed" (:password (devices/webdav-way kept {:password "typed"}))))
+    (is (= ["https://dav.example/other/" "simon" "kept"]
+           ((juxt :url :username :password)
+            (devices/webdav-way kept {:url "https://dav.example/other/"})))
+        "another folder on the same server keeps the password")
+    (is (= ["https://elsewhere.example/" "simon" nil]
+           ((juxt :url :username :password)
+            (devices/webdav-way kept {:url "https://elsewhere.example/"})))
+        "which never goes to another server")
+    (is (= {:kind :webdav :name "Podcasts" :url "https://dav.example/podcasts/"}
+           (devices/webdav-way kept {:username ""}))
+        "a blank user name is none, and takes the password with it")))
+
+(deftest what-settings-says-of-a-folder-that-didnt-work
+  (let [said #(devices/check-text {:checks (for [[id ok?] %] {:id id :ok? ok?})})]
+    (is (re-find #"^Couldn't reach that address" (said [[:store/reachable false]])))
+    (is (re-find #"refused that user name and password"
+                 (said [[:store/reachable true] [:store/authenticated false]])))
+    (is (re-find #"can't be read and written"
+                 (said [[:store/reachable true] [:store/authenticated true] [:store/put false]])))
+    (is (re-find #"can't be read and written"
+                 (said [[:store/reachable true] [:store/conflicts false] [:store/delete false]]))
+        "a server that takes a stale write is no failure, so the next one counts")
+    (is (re-find #"^Couldn't reach that address" (devices/check-text nil))
+        "also for a check that gave no report")))
+
+(deftest what-settings-says-of-a-folder-loaded-by-hand
+  (is (= "Loaded the folder." (devices/load-text :synced [] true)))
+  (is (= "The folder had nothing new." (devices/load-text :synced [] false)))
+  (is (= "A document in the folder couldn't be read."
+         (devices/load-text :synced [{:id :sync/unreadable-document}] false)
+         (devices/load-text :synced [{:id :sync/newer-format}] true))
+      "rather than nothing new, when a document was left out")
+  (is (= "The folder couldn't be read." (devices/load-text :failed [] false)))
+  (is (= "Another tab is syncing." (devices/load-text :busy [] false))))
 
 (deftest how-the-last-sync-went
   (is (nil? (devices/last-sync {:library {:sync {}}})) "nothing before the first")

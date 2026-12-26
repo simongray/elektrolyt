@@ -34,11 +34,16 @@
   [id]
   (str id "-hint"))
 
+;; Replicant reuses an element for the one that replaces it unless their
+;; keys differ. A file input can't be reused as a text field, since the
+;; browser refuses to set its value.
+;; https://html.spec.whatwg.org/multipage/input.html#dom-input-value-filename
 (defn row
   "The row `id` of a setting: its `title`, the `hint` under it, if any, and
-  the `controls` at its end, if any."
+  the `controls` at its end, if any. The id is the row's key, so that
+  Replicant never reuses its elements for a row that appears beside it."
   [id title hint & controls]
-  [:div.setting
+  [:div.setting (when id {:replicant/key id})
    title
    (when hint
      [:p {:id (hint-id id)} hint])
@@ -53,6 +58,23 @@
        [:label {:for id} label]
        nil
        (controls/select id options chosen action)))
+
+(defn text
+  "A row with a text field with the `id`, labelled `label` and described by
+  the `hint`, if any. The field holds `value`, dispatches the `action`
+  when it changes, and has the `attrs` merged in."
+  [id label hint value action attrs]
+  (row id
+       [:label {:for id} label]
+       hint
+       [:input (merge {:type         "text"
+                       :id           id
+                       :value        (or value "")
+                       :autocomplete "off"
+                       :on           {:change [action]}}
+                      (when hint
+                        {:aria-describedby (hint-id id)})
+                      attrs)]))
 
 ;; WAI-ARIA APG, switch pattern: a checkbox with role="switch", which every
 ;; browser announces as a switch and the CSS draws as one. Its label stays
@@ -98,16 +120,19 @@
 ;; https://developer.mozilla.org/en-US/docs/Web/CSS/::file-selector-button
 ;; https://dev.to/jaketracey/styling-accessible-html-file-inputs-ebk
 (defn file
-  "A row with a file input with the `id`, labelled `title`, described by the
-  `hint`, and shown as a button, with the `attrs` merged into the input."
-  [id title hint attrs]
-  (row id
-       [:label {:for id} title]
-       hint
-       [:input.visually-hidden (merge {:type             "file"
-                                       :id               id
-                                       :aria-describedby (hint-id id)}
-                                      attrs)]
-       [:label.with-icon.file-button {:for id}
-        (controls/icon-of icons/upload-simple)
-        "Choose a file"]))
+  "A row with a file input with the `id`, labelled `title` and described by
+  the `hint`, with the `attrs` merged into the input. It's shown as a
+  button that reads `words`, or Choose a file by default."
+  ([id title hint attrs]
+   (file id title hint attrs "Choose a file"))
+  ([id title hint attrs words]
+   (row id
+        [:label {:for id} title]
+        hint
+        [:input.visually-hidden (merge {:type             "file"
+                                        :id               id
+                                        :aria-describedby (hint-id id)}
+                                       attrs)]
+        [:label.with-icon.file-button {:for id}
+         (controls/icon-of icons/upload-simple)
+         words])))

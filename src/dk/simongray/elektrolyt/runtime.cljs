@@ -62,6 +62,17 @@
   [f]
   (js/setTimeout f 0))
 
+(defn download!
+  "Have the browser save the `text` as a file named `name`, of the media
+  type `type`."
+  [name text type]
+  (let [url (js/URL.createObjectURL (js/Blob. #js [text] #js {:type type}))
+        a   (js/document.createElement "a")]
+    (set! (.-href a) url)
+    (set! (.-download a) name)
+    (.click a)
+    (soon! #(js/URL.revokeObjectURL url))))
+
 ;; HTML Living Standard, the event loop's processing model: the browser
 ;; paints between tasks, right after the callbacks of requestAnimationFrame,
 ;; so a task queued from one runs once the frame is painted. A hidden page

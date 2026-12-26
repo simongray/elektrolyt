@@ -152,6 +152,23 @@ The folder also has `subscriptions.opml`, your subscriptions as a list
 that any podcast app can import from a file. It's a backup that needs no
 Elektrolyt to read.
 
+A browser can sync another way too, which you choose under Sync in
+Settings:
+
+- **A folder on the computer** that a sync client keeps in step on your
+  devices, e.g. Dropbox or iCloud Drive. Only Chrome and Edge can open a
+  folder. They may want your permission again on a later visit, and the
+  browser doesn't sync until you give it under Sync in Settings.
+- **A WebDAV folder** on a server of yours, e.g. Nextcloud, with its
+  address, a user name and a password. That server has to let the app's
+  page in through CORS, since the app's server forwards no writes.
+- **By hand,** in any browser: save the browser's document into the folder
+  that your devices share, and load that folder to read theirs.
+
+Each browser keeps its own choice, and your devices meet where they sync
+the same way. What a device plays shows on the others only through a
+server, since a sync client takes its own time.
+
 
 Principles
 ----------
@@ -214,7 +231,7 @@ they're about, so that a new one has an obvious place:
   the views that several pages use, the routes, the app's words and
   colours, and the artwork.
 - **What reaches outside the store,** in `runtime`: the listeners, timers,
-  channels, localStorage, caches and logs.
+  channels, localStorage, IndexedDB, caches and logs.
 
 Within a group, a subject's model, effects and views sit together, e.g.
 `library.queue` is the queue's model, `library.queue.ui` its views, and

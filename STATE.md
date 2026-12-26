@@ -37,6 +37,7 @@ as long as the tab.
 | `:refresh-status` | The refresh under way, and what the last one found, or when it failed or found another tab refreshing, which holds back the next | `library.refresh` | `library.refresh`, `library.ui` | Overwritten |
 | `:route` | The page | `ui.routes`, at each navigation | `ui`, `show`, `ui.colors` | Overwritten |
 | `:server` | What the app's server offers | `elektrolyt`, once | `search`, `library.settings.ui`, `library.devices`, for `library.sync` | Never |
+| `:way`, `:way-draft`, `:can-pick?` | How the listener chose for this browser to sync: the kind, with what they entered for each kind, e.g. a folder's handle and the browser's permission for it, or a WebDAV folder's address and hidden password; what they've typed for a kind before it's tried; and whether the browser can pick a folder | `library.ways` | `library.devices`, `library.sync`, `library.settings.ui` | `:way` when the listener chooses another, `:way-draft` once that way is chosen |
 | `:announcement`, `:announcements` | The last status message for a screen reader, and how many there were, which makes each a new element so that a repeat is heard too | `library.changes`, `show`, `show.feeds`, `library.refresh`, `show.subscription`, `library.saves`, `library.settings`, `library.opml`, through `ui.announcement/announced` but for `show`'s count of episodes | `ui` | Overwritten |
 | `:queue-undo`, `:inbox-undo`, `:played-undo` | The last change of the queue, the inbox or the played marks that can be undone, which undoes only what's still as it left it | `library.changes`, through `library.queue`, `library.inbox` and `library.played` | `library.queue`, `library.inbox`, `library.played`, the views, which offer it while there's something to put back | This tab's next change |
 | `:subscribing`, `:unsubscribing`, `:subscribe-errors` | The subscriptions under way, the unsubscriptions until the library lets the show go, a frame later, and the subscriptions that failed, by URL | `show.subscription` | `ui.subscription` | Per URL, once it's done |
@@ -102,6 +103,7 @@ In IndexedDB
 | `…library` | The library's document, a document per feed, each with only the notes that `resolve/description` reads, as the worker fetched it, and the search index's | The tabs, with `library/durable-swap!`; the worker puts only feed documents | The tabs, with `library/read!`; the worker, with `fetch-due!` | Never by the app; the browser can evict it unless the site's storage persists |
 | `…cache` | Directory results, feed URLs by guid, feeds of shows outside the library, linked shows, colours of artwork, and whether DR publishes each series of drpodcast.nu, for a day | `search.directories`, `show.feeds`, `ui.artwork.colors`, once the page is idle | the same | By age and count, and Clear cache |
 | `…opml` | The marks of each OPML import that wait for their feeds, a document per import, apart from the library's, whose other documents podcast-clj reads as its index | `library.opml`, at the import | `library.opml`, as a tab opens | Each once every show of its import has its feed, or the document doesn't read |
+| `…kept` | How this browser syncs, under `sync-way`: the kind and what the listener entered for each kind, with the handle of a picked folder and the password of a WebDAV folder as they are | `library.ways`, through `runtime.kept` | `library.ways`, in every tab | Never, only overwritten when the listener changes it |
 
 
 Between the tabs and the worker
@@ -111,6 +113,7 @@ Between the tabs and the worker
 |---|---|---|---|
 | The library's channel | The version of the library that a tab wrote | `library/announce!` | `library`, which reads what's new |
 | The player's channel | The playing tab's media state, a new tab's question, and commands for the playing tab | `player.audio` | `player.audio` |
+| The ways' channel | That the listener chose another way to sync, which the other tabs then read from IndexedDB | `library.ways` | `library.ways` |
 | The play lock, a Web Lock | Which tab's element plays; a tab that plays takes it from the others | play-nice's `tabs/attach!`, through `runtime/attach-player!` | play-nice, which pauses the element that lost it |
 | The refresh lock, a Web Lock | That a worker refreshes, so one does at a time | `worker.fetching`, in the worker | `worker.fetching`, which answers that it's busy |
 | The sync lock, a Web Lock | That a tab syncs, so one does at a time | like-minded's `sync!`, through `library.sync` | like-minded, whose sync does nothing meanwhile |
@@ -160,6 +163,9 @@ Facts in two places
 - **The theme and the contrast** are preferences in the profile, with
   copies in localStorage for the first paint. E-paper is in `:paper?` and
   in the copy of the theme alone, so that it doesn't sync.
+- **How the browser syncs** is in `:way` and in IndexedDB, which the tabs
+  share. It's never in the profile, since an address, a password or a
+  picked folder is no use to another device.
 - **The Library page's view** is in `:library-view`, with a copy in
   localStorage for the next visit.
 - **The route** is in `:route` and in the address bar, which

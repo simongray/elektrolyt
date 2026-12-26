@@ -65,13 +65,13 @@ select {
   pointer-events: none;
 }
 
-input:is([type="search"], [type="text"]) {
+input:is([type="search"], [type="text"], [type="password"]) {
   padding: 0.3em 0.65em;
 }
 
 button,
 select,
-input:is([type="search"], [type="text"]),
+input:is([type="search"], [type="text"], [type="password"]),
 .file-button {
   min-height: var(--control-height);
 }
@@ -1957,6 +1957,12 @@ section > h2 + p[role="status"] {
   margin: 0;
 }
 
+/* the name of a folder or of a document can be one long word */
+.settings-group > .settings-status,
+.setting > p {
+  overflow-wrap: anywhere;
+}
+
 .settings-group > :not(legend) + * {
   margin-block-start: var(--space-3);
 }
@@ -2027,18 +2033,23 @@ ol.setting-rows {
     grid-row: 1;
   }
 
-  .setting:has(> .setting-control > :is(.select, input[type="text"], button:not(.icon-button), .file-button)) {
+  .setting:has(> .setting-control > :is(.select, input:is([type="text"], [type="password"]), button:not(.icon-button), .file-button)) {
     grid-template-columns: minmax(0, 1fr);
   }
 
   /* Further from the words above it than a hint is from its title, and a
      block, so that it follows the alignment of those words, e.g. to the end
      of the margin of a show's page */
-  .setting:has(> .setting-control > :is(.select, input[type="text"], button:not(.icon-button), .file-button)) > .setting-control {
+  .setting:has(> .setting-control > :is(.select, input:is([type="text"], [type="password"]), button:not(.icon-button), .file-button)) > .setting-control {
     display: block;
     grid-column: 1;
     grid-row: auto;
     margin-block-start: var(--space-1);
+  }
+
+  /* two buttons of one row, which the block leaves no gap between */
+  .setting-control > button + button {
+    margin-inline-start: var(--space-2);
   }
 }
 

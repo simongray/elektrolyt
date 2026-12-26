@@ -1,25 +1,27 @@
 (ns dk.simongray.elektrolyt.library.sync
-  "Syncing the listener's library with their other devices. The one way
-  to sync so far is through the sync folder that the app's server keeps
-  at /dav/, when it keeps one.
+  "Syncing the listener's library with their other devices. A browser
+  syncs through the sync folder that the app's server serves at /dav/, if
+  the server has one, or through what the listener chose in Settings (see
+  library.ways).
 
-  Each browser is a device. A sync runs as the app starts, when the page
-  is shown again, a few seconds after a change, and as the page is hidden
-  with a change that hasn't synced. While an episode plays, its position
-  changes every few seconds, so the syncs are minutes apart. Between the
-  syncs, a page that's visible pulls every few seconds: it reads what the
-  other devices wrote and writes nothing.
+  Each browser is a device. It syncs when the app starts, when the page
+  becomes visible again, a few seconds after a change, and when the page
+  is hidden with a change still unsynced. During playback the position
+  changes every few seconds, so syncs are then minutes apart. Between
+  syncs, a visible page pulls every few seconds: it reads what the other
+  devices wrote and writes nothing.
 
-  What a device plays, and where it is, changes too often for its
-  profile. It writes that to a small document of its own beside the
-  profiles, which the others read with each pull, so that their players
-  show it and can take it over. A page that plays keeps pulling while
-  it's hidden, which is how it hears that another device took over.
+  What a device is playing changes too often to go in its profile. The
+  device writes it to a small document of its own next to the profiles.
+  The other devices read that document with each pull, so their players
+  can show the episode and take it over. A page that's playing keeps
+  pulling while it's hidden, so it notices when another device takes over.
 
-  The feeds don't sync. A show that another device subscribed to arrives
-  without its feed, which the refresh after the sync fetches."
+  Feeds aren't synced. A show that another device subscribed to arrives
+  without its feed, and the refresh after the sync fetches it."
   (:require [clojure.string :as str]
             [dk.simongray.like-minded.device :as device]
+            [dk.simongray.like-minded.store.folder :as folder]
             [dk.simongray.like-minded.store.webdav :as webdav]
             [dk.simongray.podcast.app.library :as library]
             [dk.simongray.elektrolyt.library :as app-library]
@@ -31,69 +33,81 @@
             [dk.simongray.elektrolyt.runtime.local :as local]
             [taoensso.telemere :as tel]))
 
-(defonce ^{:doc "The promise of this tab's sync under way, or nil."}
+(defonce ^{:doc "The promise of the sync that this tab is running, or nil."}
   running
   (atom nil))
 
-(defonce ^{:doc "The promise of this tab's pull under way, or nil."}
+(defonce ^{:doc "The promise of the pull that this tab is running, or nil."}
   pulling
   (atom nil))
 
-(defonce ^{:doc "The documents that this tab's last sync or pull listed in
-  the store of its way, or nil."}
+(defonce ^{:doc "The documents in the sync store, from the listing that
+  this tab's last sync or pull made, or nil."}
   listed
   (atom nil))
 
-(defonce ^{:doc "The versions of the other devices' playing documents that
-  this tab has read, by name."}
+(defonce ^{:doc "The version of each playing document that this tab has
+  read from another device, by the document's name."}
   heard
   (atom {}))
 
-(defonce ^{:doc "The promise of this tab's last write of its device's
-  playing document, so that the writes land in order."}
+(defonce ^{:doc "The promise of this tab's last write to its device's
+  playing document. Each write waits for it, so the writes land in order."}
   telling
   (atom (js/Promise.resolve nil)))
 
-;; A sync and a pull each list the store, and the listing names the
-;; playing documents too, so the store notes it rather than list again
+;; Every sync and pull lists the store, and the listing includes the
+;; playing documents. The store saves each listing, so that reading the
+;; playing documents takes no second one.
 (defn document-store
-  "The document store of the `way` that this browser syncs, as devices/way
-  has it, which notes each listing that it makes."
-  [{:keys [kind] :as way}]
+  "The document store for `way`, a map from devices/way. It saves each
+  listing that it makes in listed."
+  [{:keys [kind url username password handle] :as way}]
   (-> (case kind
-        :server (webdav/store (str js/location.origin "/dav/")))
+        :server (webdav/store (str js/location.origin "/dav/"))
+        :webdav (webdav/store url (if username
+                                    {:credentials {:username username :password password}}
+                                    {}))
+        :folder (folder/store handle))
       (update :list (fn [list]
                       #(.then (js/Promise.resolve (list))
                               (fn [documents] (reset! listed documents)))))))
 
-;; The listener's subscriptions lie beside the profiles as an OPML
-;; subscription list too, which any podcast app can import from a file,
-;; and which needs no Elektrolyt to read. A device writes it only when its
-;; subscriptions change, with the same bytes as the others (measured on
-;; 2026-12-26), so a position that moves on never rewrites it.
+;; The sync folder also holds the subscriptions as an OPML file, which any
+;; podcast app can import and which can be read without Elektrolyt. A
+;; device writes the file only when its subscriptions change. Every device
+;; writes the same bytes for the same subscriptions (measured on
+;; 2026-12-26), so a change of position never rewrites it.
 ;; https://opml.org/spec2.opml#subscriptionLists
 ;; https://support.pocketcasts.com/article/opml-import/
+;;
+;; Each backend's sync cursor is saved under the backend's name, which
+;; defaults to the store's name. A WebDAV store is named after its host,
+;; and the app's own server can be that host too, so a WebDAV backend is
+;; named after its whole address instead.
 (defn backend
-  "The backend of the `way` that this browser syncs, as devices/way has
-  it, which keeps subscriptions.opml beside the profiles."
-  [way]
-  (library/backend (document-store way) {:opml? true}))
+  "The sync backend for `way`, a map from devices/way. It also keeps
+  subscriptions.opml next to the profiles."
+  [{:keys [kind url] :as way}]
+  (library/backend (document-store way)
+                   (cond-> {:opml? true}
+                     (= :webdav kind) (assoc :name (str "WebDAV " url)))))
 
 (defn ready?
-  "Whether the library in `state` can sync: it's read, and this browser
-  syncs."
+  "Whether the library in `state` can sync: it has loaded, and the browser
+  syncs without the listener's help (see devices/syncs?)."
   [{:keys [library] :as state}]
   (boolean (and library (devices/syncs? state))))
 
 (defn playing?
-  "Whether an episode plays in `state`, in this tab or in another."
+  "Whether an episode is playing in `state`, in this tab or another one."
   [{:keys [player] :as state}]
   (some? (player/playing player (player/shown-id player))))
 
 (defn next-one
-  "When the library in `state` should sync next, or nil while it can't.
-  While an episode plays, a change waits minutes, the :playing of
-  podcast-clj's default-sync-cadence."
+  "The time of the next sync of the library in `state`, or nil if it can't
+  sync. During playback a change waits a few minutes, which is the
+  :playing interval of podcast-clj's default-sync-cadence."
   [{:keys [library] :as state}]
   (when (ready? state)
     (library/next-sync library {:playing? (playing? state)})))
@@ -107,8 +121,8 @@
 (declare sync-if-due!)
 
 (defn schedule!
-  "Sync the library in `store` when it's next due, e.g. a few seconds after
-  a change."
+  "Set the timer that syncs the library in `store` when its next sync is
+  due, e.g. a few seconds after a change."
   [store]
   (runtime/cancel! ::next)
   (when-let [next-one (next-one @store)]
@@ -117,9 +131,9 @@
                     #(sync-if-due! store))))
 
 (defn merged!
-  "Merge the `synced` library that a sync gave into the library in `store`,
-  and save it. When the listener played on another device meanwhile, the
-  paused player takes up the episode where they left it."
+  "Merge `synced`, the library that a sync returned, into the library in
+  `store`, and save it. If the listener has played on another device
+  since, the paused player moves to that episode and position."
   [store synced]
   (let [before (audio/left-off @store)]
     (app-library/change! store {:operation [:library/synced synced]})
@@ -128,11 +142,11 @@
     (app-library/save! store)))
 
 (defn finished!
-  "Merge `synced`, what a sync or a pull gave, into the library in `store`,
-  and log a backend that failed. It returns how it went: :synced, :failed,
-  or :busy for one that made way for another tab's sync, which changes
-  nothing, so that this tab tries again. After a failure the next sync
-  comes later, by like-minded's waits."
+  "Merge `synced`, the result of a sync or a pull, into the library in
+  `store`, and log a backend that failed. Returns the outcome: :synced,
+  :failed, or :busy when another tab was syncing. A busy step changes
+  nothing, so this tab tries again. After a failure, like-minded's backoff
+  delays the next sync."
   [store {:keys [library report] :as synced}]
   (let [found   (set (map :id report))
         failed? (found :sync/backend-failed)]
@@ -145,20 +159,27 @@
           (if failed? :failed :synced)))))
 
 (defn named!
-  "Give this browser a name among the devices of the library in `store`,
-  from its user agent, unless it has one."
+  "Name this browser among the devices of the library in `store`, unless
+  it has a name already. The default name comes from the user agent."
   [store]
   (when-not (devices/own-name @store)
     (app-library/change! store {:operation [:devices/describe
                                             {:name (devices/default-name js/navigator.userAgent)}]})))
 
+(defn live?
+  "Whether the library in `state` can sync and its devices see each
+  other's writes within seconds (see devices/live?). Only then does a
+  device write what it's playing."
+  [state]
+  (and (ready? state) (devices/live? (devices/way state))))
+
 (defn tell-devices!
-  "Write what this tab's player plays in `store` to its device's playing
-  document, for the listener's other devices to read, after any write
-  under way."
+  "Write what the player in `store` is playing to this device's playing
+  document, where the listener's other devices read it. The write waits
+  for the one before it."
   [store]
   (let [{:keys [library] :as state} @store]
-    (when-let [told (and (ready? state) (audio/telling store))]
+    (when-let [told (and (live? state) (audio/telling store))]
       (let [put  (:put (document-store (devices/way state)))
             name (player/document-name (get-in library [:profile :device]))
             body (player/document told (:pull library/default-sync-cadence))]
@@ -170,9 +191,9 @@
                                         "The other devices weren't told what plays")))))))))
 
 (defn hear-devices!
-  "Read the playing documents of the listener's other devices that the
-  last listing shows as changed since this tab read them, and take each
-  into the player in `store`."
+  "Fetch each playing document of another device that has changed since
+  this tab last read it, going by the last listing, and pass what it
+  holds to the player in `store`."
   [store]
   (let [{:keys [library] :as state} @store
         fetch (:fetch (document-store (devices/way state)))
@@ -189,40 +210,56 @@
                              "What another device plays wasn't read"))))))
 
 (defn played-elsewhere!
-  "Read what the listener's other devices play into the player in `store`
-  as a sync or a pull ends, and tell them where this tab's element is
-  while it plays, which is how they know that it still does."
+  "Update the player in `store` with what the listener's other devices are
+  playing, when a sync or a pull ends. While this tab's audio element
+  plays, also write its position, which is how the other devices can tell
+  that it's still playing."
   [store]
-  (when (ready? @store)
+  (when (live? @store)
     (hear-devices! store)
     (when (audio/playing-element)
       (tell-devices! store))))
 
 (defn forget-playing!
-  "Delete the playing document of the `device` from the way that the
-  library in `store` syncs, e.g. as the device is removed."
+  "Delete the playing document of `device` from the sync store of the
+  library in `store`, e.g. when the device is removed."
   [store device]
-  (when-let [way (devices/way @store)]
-    (-> (js/Promise.resolve ((:delete (document-store way)) (player/document-name device)))
-        (.catch (constantly nil)))))
+  (let [way (devices/way @store)]
+    (when (devices/live? way)
+      (-> (js/Promise.resolve ((:delete (document-store way)) (player/document-name device)))
+          (.catch (constantly nil))))))
 
-;; A hidden page that plays would never hear that another device took the
-;; playback over, e.g. a phone in a pocket. Chrome doesn't slow the timers
-;; of a hidden page that made sound in the past 30 seconds.
+;; A hidden page that's playing, e.g. on a phone in a pocket, has to keep
+;; pulling, or it would never notice that another device took over. Chrome
+;; doesn't throttle the timers of a hidden page that played sound within
+;; the past 30 seconds.
 ;; https://developer.chrome.com/blog/timer-throttling-in-chrome-88
 (defn pulls?
-  "Whether this page pulls between its syncs: while it's visible, and
-  while its element plays."
+  "Whether this page pulls between syncs, which it does while it's visible
+  or its audio element is playing."
   []
   (boolean (or (runtime/visible?) (audio/playing-element))))
+
+;; The browser's permission for a picked folder can lapse between visits.
+;; A sync that fails for that reason reports it only as a message, so the
+;; permission is queried again.
+;; https://github.com/simongray/like-minded/blob/master/doc/providers.md#folders-in-a-browser-as-of-october-2026
+(defn check-permission!
+  "Query the browser's permission for the folder that the library in
+  `store` syncs through, if it syncs through one, so that Settings can
+  offer to renew a lapsed permission."
+  [store]
+  (when-let [handle (:handle (devices/way @store))]
+    (.then (folder/query-permission! handle)
+           #(swap! store assoc-in [:way :permission] %))))
 
 (declare pull!)
 
 (defn schedule-pull!
   "Set the timer for the next pull into the library in `store`, a few
-  seconds from now, as a sync or a pull ends. It sets none while the page
-  doesn't pull or the library can't sync, nor after a sync or a pull that
-  failed, which the next sync tries again."
+  seconds from now, when a sync or a pull ends. No timer is set while the
+  page doesn't pull or the library can't sync. None is set after a failed
+  sync or pull either, since the next sync retries."
   [store]
   (runtime/cancel! ::pull)
   (let [{:keys [library] :as state} @store
@@ -232,16 +269,16 @@
                              (library/next-pull library {:pulled now}))]
       (runtime/later! ::pull (- (inst-ms next-one) (inst-ms now)) #(pull! store)))))
 
-;; Two devices that each sync when the other wrote would write in turn:
-;; one change took three writes before both were quiet (measured on
-;; 2026-12-26), and while an episode plays, they'd never be. So a page
-;; only reads between its syncs, which with nothing new is one listing of
-;; the folder, and what it read goes out with its next sync.
+;; If each device synced whenever another one wrote, two devices would
+;; keep answering each other: one change took three writes to settle
+;; (measured on 2026-12-26), and during playback they'd never settle. So
+;; between syncs a page only reads, which costs one listing of the folder
+;; when nothing is new. What it read goes out with its next sync.
 (defn pull!
-  "A promise of pulling what the listener's other devices wrote into the
-  library in `store`, without writing, and of pulling again later. It's
-  nil while the page doesn't pull, the library can't sync, or a sync or a
-  pull is under way, since a sync pulls too."
+  "Pull what the listener's other devices wrote into the library in
+  `store`, without writing anything, and schedule the next pull. Returns
+  a promise, or nil if the page doesn't pull, the library can't sync, or
+  a sync or a pull is already running, since a sync pulls too."
   [store]
   (let [{given :library :as state} @store]
     (when (and (ready? state) (pulls?) (not @running) (not @pulling))
@@ -261,59 +298,78 @@
                                       "The library didn't pull")))
                   (.finally #(reset! pulling nil)))))))
 
-;; podcast-clj's guide, Sync the listeners of a website: the other devices
-;; get only what the browser has stored, whose stamps are in order
+;; Only the stored library is synced, since its timestamps are in order.
+;; See Sync the listeners of a website in podcast-clj's guide.
 ;; https://github.com/simongray/podcast-clj/blob/master/doc/building-an-app.md#sync-the-listeners-of-a-website
 (defn sync!
-  "A promise of syncing the library in `store` with the listener's other
-  devices, or of this tab's sync under way, which resolves to how it
-  went, as finished! has it. It's nil while the library can't sync. A
-  pull under way ends first, since one step of a device runs at a time."
+  "Sync the library in `store` with the listener's other devices. Returns
+  a promise of the outcome (see finished!), which is the running sync's
+  promise if this tab is syncing already, or nil if the library can't
+  sync. A running pull finishes first, since a device runs one step at a
+  time."
   [store]
   (let [state @store]
     (when (ready? state)
       (or @running
-          (do (named! store)
-              (reset! running
-                      (-> (js/Promise.resolve @pulling)
-                          (.then #(app-library/caught-up! store))
-                          (.then #(app-library/save! store))
-                          (.then #(library/sync! (:library @app-library/known)
-                                                 [(backend (devices/way state))]))
-                          (.then (fn [synced]
-                                   (let [outcome (finished! store synced)]
-                                     (schedule! store)
-                                     (played-elsewhere! store)
-                                     (schedule-pull! store)
-                                     (refresh/refresh-if-due! store)
-                                     outcome)))
-                          (.catch (fn [e]
-                                    (tel/log! {:level :error :id :library/sync-failed :error e}
-                                              "The library didn't sync")
-                                    :failed))
-                          (.finally #(reset! running nil)))))))))
+          ;; naming the browser changes the store, whose watch then asks
+          ;; for a sync, so this sync has to be running before that
+          (reset! running
+                  (-> (js/Promise.resolve @pulling)
+                      (.then #(named! store))
+                      (.then #(app-library/caught-up! store))
+                      (.then #(app-library/save! store))
+                      (.then #(library/sync! (:library @app-library/known)
+                                             [(backend (devices/way state))]))
+                      (.then (fn [synced]
+                               (let [outcome (finished! store synced)]
+                                 (when (= :failed outcome)
+                                   (check-permission! store))
+                                 (schedule! store)
+                                 (played-elsewhere! store)
+                                 (schedule-pull! store)
+                                 (refresh/refresh-if-due! store)
+                                 outcome)))
+                      (.catch (fn [e]
+                                (tel/log! {:level :error :id :library/sync-failed :error e}
+                                          "The library didn't sync")
+                                :failed))
+                      (.finally #(reset! running nil))))))))
 
-;; WCAG 2.2, SC 4.1.3 Status Messages. A sync that runs by itself says
-;; nothing.
+;; WCAG 2.2, SC 4.1.3 Status Messages. Only a sync that the listener asked
+;; for reports its status.
 ;; https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html
+(defn said!
+  "Show `text` in the status line of Settings' Sync group, in `store`."
+  [store text]
+  (swap! store assoc :settings-status {:group :sync :text text}))
+
 (defn asked!
-  "Sync the library in `store` since the listener asked, and say how it
-  goes in the status line of the Sync group in Settings."
+  "Sync the library in `store` at the listener's request, and show how it
+  goes in the status line of Settings' Sync group. Nothing is shown if no
+  sync can run, e.g. when the listener syncs by hand."
   [store]
-  (let [said #(swap! store assoc :settings-status {:group :sync :text (devices/status-text %)})]
-    (said :syncing)
-    (.then (js/Promise.resolve (sync! store)) said)))
+  (let [said #(said! store (devices/status-text %))]
+    (when-let [syncing (sync! store)]
+      (said :syncing)
+      (.then syncing said))))
+
+(defn moved!
+  "Clear what this tab remembers of the sync store, i.e. its last listing
+  and the playing documents that it has read. It's called when the
+  browser starts syncing another way."
+  []
+  (reset! listed nil)
+  (reset! heard {}))
 
 (defn leave!
   "Stop syncing the library in `store` in this browser, at the listener's
-  word, and say how it goes in the status line of the Sync group. Its
-  device is retired through the way that it syncs, so that the other
-  devices stop waiting for it, and the library stays as it is."
+  request, and show how it goes in the status line of Settings' Sync
+  group. The device is retired in the sync store, so the other devices
+  stop waiting for it. The library itself stays as it is."
   [store]
-  (let [state @store
-        said  #(swap! store assoc :settings-status {:group :sync :text %})]
+  (let [state @store]
     (when (ready? state)
-      (said "Stopping…")
+      (said! store "Stopping…")
       (-> (js/Promise.all #js [@running @pulling])
           (.then #(app-library/caught-up! store))
           (.then #(app-library/save! store))
@@ -323,62 +379,64 @@
                      (throw (ex-info "The other devices weren't told" {:report report})))
                    (merged! store library)
                    (forget-playing! store (get-in library [:profile :device]))))
-          (.then #(said "This browser no longer syncs."))
+          (.then #(said! store "This browser no longer syncs."))
           (.catch (fn [e]
                     (tel/log! {:level :error :id :library/leave-failed :error e}
                               "The browser didn't leave the sync")
-                    (said "Couldn't stop syncing.")))))))
+                    (said! store "Couldn't stop syncing.")))))))
 
 (defn join!
-  "Sync the library in `store` in this browser again, at the listener's
-  word, as a new device with the name of the one that left, since a
-  retired device can't come back."
+  "Start syncing the library in `store` in this browser again, at the
+  listener's request. A retired device can't come back, so the browser
+  joins as a new device with the old one's name."
   [store]
   (let [state @store
         id    (device/random-id)
         name  (devices/own-name state)]
     (when (and (:library state) (devices/way state) (devices/left? state))
-      ;; the id that a library made anew would take, were this one lost
+      ;; a library that's created anew takes its device id from
+      ;; localStorage, so the new id goes there in case this one is lost
       (local/store! app-library/device-key id)
       (app-library/change! store {:operation [:devices/join id (if name {:name name} {})]})
       (asked! store))))
 
 (defn sync-if-due!
-  "Sync the library in `store` if it's due, or else wait until it is."
+  "Sync the library in `store` if a sync is due, and otherwise schedule
+  the next one."
   [store]
   (if (due? @store)
     (sync! store)
     (schedule! store)))
 
-;; Page Lifecycle API: hidden is the last state that a page can count on,
-;; e.g. before a phone suspends it, so a change doesn't wait there for its
-;; sync to be due. Only a request with fetch's keepalive outlives its
-;; page, and it carries 64 KiB at most, less than the document of a
-;; library in use. So a page that goes at once takes the sync with it,
-;; and the next start makes up for it.
+;; Page Lifecycle API: hidden is the last state that a page reliably
+;; reaches, e.g. before a phone suspends it, so an unsynced change is
+;; synced right then rather than when it's due. Only a fetch with
+;; keepalive outlives its page, and its body is limited to 64 KiB, which
+;; is less than the document of a library in use. So if the page is closed
+;; at once, the sync is lost, and the next start makes up for it.
 ;; https://developer.chrome.com/docs/web-platform/page-lifecycle-api
 ;; https://developer.mozilla.org/en-US/docs/Web/API/RequestInit#keepalive
 ;;
-;; An episode that begins to play is at the front of the queue, and may be
-;; new to the library. While it plays, that change would wait minutes for
-;; its sync, and another device can't show an episode that it doesn't
-;; know.
+;; An episode that starts playing moves to the front of the queue and may
+;; be new to the library. During playback that change would wait minutes
+;; for its sync, and another device can't show an episode that isn't in
+;; its library yet.
 (defn sync-changes!
-  "Sync the library in `store` once this tab's sync under way has ended,
-  if the profile changed since the last sync: as the page is hidden, and
-  as an episode begins to play."
+  "Sync the library in `store` if its profile has changed since the last
+  sync, once this tab's running sync has finished. It's called when the
+  page is hidden and when an episode starts playing."
   [store]
   (.then (js/Promise.resolve @running)
          #(when (library/unsynced? (:library @store))
             (sync! store))))
 
 (defn changed!
-  "Sync the library in `store` if it's due, or else wait until it is, when
-  the state went from `old` to `new` with another profile, or with another
-  answer to whether it can sync or to whether an episode plays, e.g. as it
-  pauses. As this tab's element begins to play an episode, sync what
-  changed with it at once, and pull from then on. Tell the other devices
-  of the playback where player/told-anew? says so."
+  "React to the state in `store` changing from `old` to `new`. Sync if a
+  sync is due, or schedule the next one, when the profile changed, or
+  when the library started or stopped being able to sync or an episode
+  started or stopped playing. When this tab's audio element starts playing
+  an episode, sync that change at once and start pulling. Write the
+  playing document when player/told-anew? is true."
   [store old new]
   (when (player/told-anew? (:player old) (:player new))
     (tell-devices! store))
@@ -392,10 +450,10 @@
     (sync-if-due! store)))
 
 (defn start!
-  "Sync the library in `store` now, and from now on whenever the page is
-  shown again, whenever it's hidden with a change that hasn't synced,
-  whenever an episode begins to play, and whenever a sync is due. Each
-  sync starts the pulls that follow it."
+  "Sync the library in `store` now, and keep it synced from then on: when
+  the page becomes visible again, when it's hidden with an unsynced
+  change, when an episode starts playing, and whenever a sync is due.
+  Each sync schedules the pulls that follow it."
   [store]
   (runtime/watch! store ::changes (fn [old new] (changed! store old new)))
   (runtime/on-visible! #(sync! store))

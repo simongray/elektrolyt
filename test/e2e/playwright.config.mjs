@@ -31,17 +31,23 @@ const port = process.env.E2E_PORT;
 
 // The server above keeps no sync folder, so that the devices of two tests
 // never sync with each other. sync.spec.mjs opens a server that does, one
-// for each browser, since they run the test at once.
-process.env.E2E_SYNC_PORTS ||= JSON.stringify({
-  firefox: await freePort(), chrome: await freePort(), webkit: await freePort(),
-});
+// for each browser, since they run the test at once, and so does
+// ways.spec.mjs, whose devices would else meet those of sync.spec.mjs.
+/** A free port for each browser, as JSON. */
+async function portsOfBrowsers() {
+  return JSON.stringify({ firefox: await freePort(), chrome: await freePort(), webkit: await freePort() });
+}
+process.env.E2E_SYNC_PORTS ||= await portsOfBrowsers();
+process.env.E2E_WAYS_PORTS ||= await portsOfBrowsers();
 process.env.E2E_SYNC_DIR ||= mkdtempSync(join(tmpdir(), 'elektrolyt-sync-'));
 
 // without the secrets of the Podcast Index, which no test searches
 const release = process.env.E2E_RELEASE
   ? ' :client-dir \\"target/release\\" :release? true'
   : '';
-const syncing = Object.values(JSON.parse(process.env.E2E_SYNC_PORTS)).map(syncPort =>
+const syncPorts = [process.env.E2E_SYNC_PORTS, process.env.E2E_WAYS_PORTS]
+  .flatMap(ports => Object.values(JSON.parse(ports)));
+const syncing = syncPorts.map(syncPort =>
   ' (io.pedestal.connector/start! (dk.simongray.elektrolyt.server/connector'
   + ` {:port ${syncPort}${release || ' :client-dir \\"public\\"'}`
   + ` :sync-dir \\"${process.env.E2E_SYNC_DIR}/${syncPort}\\"}))`).join('');

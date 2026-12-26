@@ -20,6 +20,7 @@
             [dk.simongray.elektrolyt.library.settings :as settings]
             [dk.simongray.elektrolyt.library.shows :as shows]
             [dk.simongray.elektrolyt.library.sync :as sync]
+            [dk.simongray.elektrolyt.library.ways :as ways]
             [dk.simongray.elektrolyt.player.audio :as audio]
             [dk.simongray.elektrolyt.runtime :as runtime]
             [dk.simongray.elektrolyt.runtime.cache :as app-cache]
@@ -374,6 +375,39 @@
   (fn [_ store]
     (sync/join! store)))
 
+;; How this browser syncs
+
+(nxr/register-effect! :ways/kind
+  (fn [_ store kind]
+    (ways/choose-kind! store kind)))
+
+(nxr/register-effect! :ways/draft
+  (fn [_ store k value]
+    (ways/drafted! store k value)))
+
+(nxr/register-effect! :ways/pick
+  (fn [_ store]
+    (ways/pick-folder! store)))
+
+(nxr/register-effect! :ways/allow
+  (fn [_ store]
+    (ways/allow-folder! store)))
+
+(nxr/register-effect! :ways/connect
+  (fn [_ store]
+    (ways/connect! store)))
+
+(nxr/register-effect! :ways/save
+  (fn [_ store]
+    (ways/save-document! store)))
+
+;; Emptying the input lets the listener load the same folder again
+(nxr/register-effect! :ways/load
+  (fn [{:keys [dispatch-data]} store]
+    (when-let [input (some-> (:replicant/dom-event dispatch-data) .-target)]
+      (ways/load-files! store (js/Array.from (.-files input)))
+      (set! (.-value input) ""))))
+
 (nxr/register-effect! :page/reload
   (fn [_ _]
     (runtime/reload!)))
@@ -636,9 +670,12 @@
   (audio/volume-locked! store)
   (swap! store assoc
          :library-view (local/stored-edn library-view-key)
-         :paper?       (= "paper" (local/stored document/theme-key)))
+         :paper?       (= "paper" (local/stored document/theme-key))
+         :can-pick?    (ways/can-pick?))
+  (ways/follow! store)
   (-> (js/Promise.all #js [(.finally (restore-library!) #(perf/mark! "startup/library"))
-                           (.finally (load-server-info!) #(perf/mark! "startup/server"))])
+                           (.finally (load-server-info!) #(perf/mark! "startup/server"))
+                           (ways/restore! store)])
       (.finally #(audio/restored! store))
       (.then #(artwork-colors/kept-colors! store) #(artwork-colors/kept-colors! store))
       (.finally (fn []

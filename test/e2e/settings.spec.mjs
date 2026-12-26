@@ -151,10 +151,13 @@ test('a link to a group of the settings shows it at the top, from another page a
   expect(Math.abs((await landing(heading)).below)).toBeLessThan(1);
 });
 
-test('the Sync group is left out where the server keeps no sync folder', async ({ page }) => {
+test('the Sync group has only the choice of a way where the server keeps no sync folder', async ({ page }) => {
   await page.goto('/settings');
-  await expect(page.getByRole('group', { name: 'This browser' })).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Sync' })).toHaveCount(0);
+  const group = page.getByRole('group', { name: 'Sync' });
+  await expect(group.getByLabel('Sync through')).toHaveValue('none');
+  await expect(group.getByText("This browser doesn't sync.")).toBeVisible();
+  await expect(group.getByRole('button')).toHaveCount(0);
+  await expect(group.getByRole('textbox')).toHaveCount(0);
 });
 
 /** The colour scheme that the page of `page` is in. */

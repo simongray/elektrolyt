@@ -79,6 +79,9 @@
          ;; nothing that the listener did during the sync is lost
          :library/synced      (let [[synced] args]
                                 (library/merge library synced))
+         ;; the browser syncs another way from now on, so what its last
+         ;; sync read of the old place goes, and the next one starts afresh
+         :sync/restart        (dissoc library :sync)
          ;; what this browser says of itself to the other devices, e.g.
          ;; its :name
          :devices/describe    (changed crdt/identify)
