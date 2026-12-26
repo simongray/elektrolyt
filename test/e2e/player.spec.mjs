@@ -1,4 +1,4 @@
-import { test, expect, episodePath, episodes, playsPast } from './fixtures.mjs';
+import { test, expect, episodePath, episodes, playsPast, seemHidden } from './fixtures.mjs';
 
 /** The `seconds` in words, as the seek bar's aria-valuetext has them under a minute. */
 function inWords(seconds) {
@@ -123,17 +123,6 @@ test('Pause shows that the episode waits for its file, until it plays', async ({
   await expect(main.getByRole('button', { name: 'Pause' })).not.toHaveAttribute('data-waiting');
   await expect(player.getByRole('button', { name: 'Pause' })).not.toHaveAttribute('data-waiting');
 });
-
-/** Make the `page` seem hidden, as with the screen off, or shown again. */
-function seemHidden(page, hidden) {
-  return page.evaluate(hidden => {
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: () => (hidden ? 'hidden' : 'visible'),
-    });
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, hidden);
-}
 
 // nobody sees the position move on a hidden page (ui/document.cljs)
 test('a hidden page leaves the position where it was, and catches up once shown', async ({ page }) => {

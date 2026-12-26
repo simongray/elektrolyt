@@ -190,6 +190,17 @@ export async function playsPast(page, seconds) {
     .toEqual(expect.objectContaining({ past: true }));
 }
 
+/** Make the `page` seem hidden, as with the screen off, or shown again. */
+export function seemHidden(page, hidden) {
+  return page.evaluate(hidden => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => (hidden ? 'hidden' : 'visible'),
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+}
+
 /**
  * The show that the routes serve. A test can publish an episode, hold the
  * fetches of the feed until it releases them, give the feed headers, e.g.

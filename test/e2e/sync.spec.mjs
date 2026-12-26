@@ -1,12 +1,13 @@
 // Two browsers are two of the listener's devices. Each syncs its library
 // through the sync folder that the server keeps at /dav/: as it starts, a
-// few seconds after a change, and when its page is shown again.
+// few seconds after a change, when its page is shown again, and when it's
+// hidden with a change that hasn't synced.
 //
 // The test opens a server of its own, with a sync folder for this browser
 // alone (playwright.config.mjs), under the full address of each page.
 
-import { test, expect, announcement, episodePath, episodes, navLink, openQueue, playsPast, serve, showPath,
-  showTitle, subscribed } from './fixtures.mjs';
+import { test, expect, announcement, episodePath, episodes, navLink, openQueue, playsPast, seemHidden, serve,
+  showPath, showTitle, subscribed } from './fixtures.mjs';
 
 const [first] = episodes;
 
@@ -56,21 +57,24 @@ test('a second device takes up what the first subscribed to, queued and played',
   await expect(other.getByRole('region', { name: 'Shows' }).getByRole('heading', { name: showTitle }))
     .toBeVisible();
 
-  // the second device plays the episode for a while, in a page that loaded
-  // with the show's feed, so that its player has the episode
+  // The second device plays the episode for a while, in a page that loaded
+  // with the show's feed, so that its player has the episode. Its page is
+  // hidden as it plays, e.g. as a phone is locked, which syncs where it is.
   await other.reload();
   const player = other.getByRole('region', { name: 'Player' });
   await player.getByRole('button', { name: 'Play', exact: true }).click();
   await playsPast(other, 4);
-  await player.getByRole('button', { name: 'Pause' }).click();
+  await seemHidden(other, true);
 
   // and the first device's player, which never played, takes the episode
-  // up near there once its page is shown again
+  // up near there once its page is shown again, while the second plays on
   await expect(async () => {
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     expect(await position(page)).toBeGreaterThan(1);
   }).toPass({ timeout: 45_000 });
   expect(await position(page)).toBeLessThan(30);
+  await seemHidden(other, false);
+  await player.getByRole('button', { name: 'Pause' }).click();
 
   // Settings says when this browser last synced, and syncs it at a press
   await page.goto(`${origin}/settings`);
