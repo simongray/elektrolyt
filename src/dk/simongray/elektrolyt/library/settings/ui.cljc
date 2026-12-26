@@ -219,15 +219,18 @@
     :else            (list "This browser last synced on " (date-time at) ".")))
 
 (def kind-names
-  "The menu's name for each kind of way, and for none."
+  "The menu's name for each kind of way, for none, and for a way that the
+  browser saved and couldn't read."
   {:server "This server"
    :folder "A folder"
    :webdav "WebDAV"
    :files  "By hand"
-   :none   "Nothing"})
+   :none   "Nothing"
+   :unread "Not known"})
 
 (def kind-hints
-  "The hint under the menu for each kind of way, and for none."
+  "The hint under the menu for each kind of way, for none, and for a way
+  that the browser saved and couldn't read."
   {:server (str "A folder that the app's server keeps. Each browser that "
                 "opens the app here is one of your devices.")
    :folder (str "A folder on this computer that a sync client keeps in step "
@@ -236,7 +239,9 @@
                 "has to let this page in.")
    :files  (str "For a browser that can't open a folder. You save and load "
                 "the documents yourself.")
-   :none   "This browser doesn't sync."})
+   :none   "This browser doesn't sync."
+   :unread (str "This browser couldn't read how it syncs, so it doesn't "
+                "sync. Load the page again, or choose a way.")})
 
 ;; The folder picker only opens from a click. The browser's permission for
 ;; the folder can lapse between visits, and renewing it takes a click too.
@@ -363,8 +368,11 @@
         way   (devices/way state)
         kind  (or (:kind way-draft) (:kind way) :none)
         kinds (cond->> (devices/kinds state)
-                (not (get-in state [:server :sync-folder?])) (cons :none))
-        own   (when (= kind (:kind way)) way)
+                (not (get-in state [:server :sync-folder?])) (cons :none)
+                (= :unread kind)                             (cons :unread))
+        ;; nothing is known of a way that couldn't be read
+        own   (when (and (= kind (:kind way)) (not= :unread kind))
+                way)
         named (get-in state [:server :listener])]
     (list
      (setting/row "sync-way"

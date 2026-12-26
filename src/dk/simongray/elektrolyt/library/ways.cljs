@@ -69,9 +69,15 @@
   []
   (some? (some-> js/globalThis .-crypto .-subtle)))
 
+;; A saved way that can't be read may be a sealed one, or a folder of the
+;; listener's own. Taking it for no way would send the library through
+;; the server's folder in the clear. So the way that the tab has stays,
+;; and a tab without one doesn't sync until the way is read or chosen.
 (defn restore!
   "Read the saved way into the :way of `store`, together with the
-  browser's current permission for its folder. Returns a promise."
+  browser's current permission for its folder. Returns a promise. If the
+  way can't be read, the :way stays as it is, or becomes one of the kind
+  :unread, through which nothing syncs."
   [store]
   (-> (kept/kept! way-key)
       (.then (fn [o]
@@ -79,10 +85,11 @@
                  (if handle
                    (.then (folder/query-permission! handle) #(assoc way :permission %))
                    way))))
+      (.then #(swap! store assoc :way %))
       (.catch (fn [e]
                 (tel/log! {:level :error :id :ways/restore-failed :error e}
-                          "The way that this browser syncs wasn't read")))
-      (.then #(swap! store assoc :way %))))
+                          "The way that this browser syncs wasn't read")
+                (swap! store update :way #(or % {:kind :unread}))))))
 
 ;; A hidden or frozen page, or one in the back/forward cache, receives no
 ;; messages (see library/listen!), so a tab also reads the way again when
@@ -104,26 +111,50 @@
     (runtime/on-visible! restored)
     (runtime/on-pageshow! restored)))
 
-;; A sync that's still running reads from the old place. Its result would
-;; bring the old sync cursor back after the restart, so it finishes first.
+(defonce ^{:doc "The promise of this tab's last change of how the browser
+  syncs. Each change waits for it, so that they're saved in order."}
+  choosing
+  (atom (js/Promise.resolve nil)))
+
+;; Saving the way and starting the sync afresh take a moment. The store
+;; has the new way at once, so that a second choice right after the first
+;; starts from it and isn't undone when the first has been saved.
+;;
+;; A sync that's still running may have read from the old place. Its
+;; result would bring the old sync cursor back after the restart, so the
+;; restart waits for it.
 (defn choose!
   "Save `way` as how this browser syncs the library in `store`, in this
-  tab and its others, and sync that way from the start. The `way` is the
-  whole saved map, with the fields of every kind (see devices/way).
+  tab and its others, and sync that way from the start. That sync writes
+  without reading first if `unsealed?` is true, i.e. when the listener
+  has stopped sealing (see sync/step!).
 
-  A sync or a pull that this tab is running finishes first. Returns a
-  promise of the first sync's outcome, or of nil if no sync runs through
-  the way without the listener."
-  [store way]
-  (-> (kept/keep! way-key (kept-object way))
-      (.then #(js/Promise.all #js [@sync/running @sync/pulling]))
-      (.then (fn [_]
-               ;; what was found sealed was found in the old place
-               (swap! store #(-> % (assoc :way way) (dissoc :way-draft :seal)))
-               (sync/moved!)
-               (app-library/change! store {:operation [:sync/restart]})
-               (runtime/post! channel-name {:type :way})
-               (sync/sync! store)))))
+  The `way` is the whole saved map, with the fields of every kind (see
+  devices/way). Returns a promise of the first sync's outcome, or of nil
+  if no sync runs through the way without the listener."
+  ([store way]
+   (choose! store way false))
+  ([store way unsealed?]
+   ;; what was found sealed was found in the old place
+   (swap! store #(-> % (assoc :way way) (dissoc :way-draft :seal)))
+   (swap! choosing
+          (fn [earlier]
+            (-> earlier
+                (.then #(kept/keep! way-key (kept-object way)))
+                (.then #(js/Promise.all #js [@sync/running @sync/pulling]))
+                (.then (fn [_]
+                         (sync/moved!)
+                         (app-library/change! store {:operation [:sync/restart]})
+                         (runtime/post! channel-name {:type :way})
+                         (let [syncing (sync/sync! store)]
+                           ;; the sync reaches its step later, and reads this then
+                           (reset! sync/unsealed (boolean (and syncing unsealed?)))
+                           syncing)))
+                ;; a change that failed doesn't hold up the next one
+                (.catch (fn [e]
+                          (tel/log! {:level :error :id :ways/choose-failed :error e}
+                                    "The way that this browser syncs wasn't changed")
+                          :failed)))))))
 
 ;; A folder has to be picked first, and a WebDAV server needs an address.
 ;; Until the listener has done that, the browser keeps syncing as before,
@@ -135,7 +166,9 @@
   for the folder or the address first."
   [store kind]
   (let [{:keys [way] :as state} @store
-        kind (#{:server :folder :webdav :files} kind)]
+        kind (#{:server :folder :webdav :files} kind)
+        ;; nothing is known of a way that couldn't be read
+        way  (when (not= :unread (:kind way)) way)]
     (cond
       (= kind (:kind (devices/way state)))
       (swap! store dissoc :way-draft)
@@ -244,9 +277,17 @@
       (str/blank? (secret/reveal passphrase))
       (said "Enter a passphrase first.")
 
+      ;; NIST SP 800-63B, 5.1.1.1: a memorized secret that the subscriber
+      ;; chooses is at least 8 characters long
+      ;; https://pages.nist.gov/800-63-3/sp800-63b.html#memsecret
+      (< (count (secret/reveal passphrase)) 8)
+      (said "A passphrase needs at least 8 characters.")
+
       (= :files (:kind way))
       (.then (choose! store sealed)
-             #(said "The documents that you save are sealed from now on."))
+             #(said (if (= :failed %)
+                      "Couldn't seal the documents."
+                      "The documents that you save are sealed from now on.")))
 
       ;; a folder that the browser may not open yet
       (not (devices/runs? way))
@@ -257,7 +298,7 @@
         (said "Trying the passphrase…")
         (-> (js/Promise.resolve ((:list plain)))
             (.then #(sync/seal-of way passphrase
-                                  (sync/other-documents % (get-in library [:profile :device]))))
+                                  (sync/other-documents % (:profile library))))
             (.then (fn [seal]
                      (if (= :wrong seal)
                        (said "That passphrase doesn't open your other devices' documents.")
@@ -275,11 +316,17 @@
   "Stop sealing the sync documents of the library in `store`, and sync.
   The browser forgets the passphrase and writes its documents as plain
   text from then on. If a sync ran, the status line of Settings' Sync
-  group shows how it went."
+  group shows how it went.
+
+  That sync writes the browser's document in the clear even beside the
+  sealed documents of the other devices. Afterwards the browser only
+  reads until they're unsealed too (see sync/step!). A browser whose
+  passphrase didn't open their documents only forgets it."
   [store]
-  (.then (choose! store (dissoc (:way @store) :passphrase))
-         #(when %
-            (sync/said! store (devices/status-text %)))))
+  (let [{:keys [way seal]} @store]
+    (.then (choose! store (dissoc way :passphrase) (nil? seal))
+           #(when %
+              (sync/said! store (devices/status-text %))))))
 
 ;; In a browser that can't pick a folder, the listener saves the device's
 ;; document into the shared folder and loads the folder's files themselves.
@@ -302,7 +349,11 @@
                             (js/Promise.resolve body))
                           (fn [body]
                             (runtime/download! name body "application/edn")
-                            (sync/said! store (str "Saved " name "."))))))))))
+                            (sync/said! store (str "Saved " name ".")))))))
+        (.catch (fn [e]
+                  (tel/log! {:level :error :id :ways/save-failed :error e}
+                            "The browser's document wasn't saved")
+                  (sync/said! store "Couldn't save the document."))))))
 
 (defn load-files!
   "Pull the documents of the listener's other devices from `files` into

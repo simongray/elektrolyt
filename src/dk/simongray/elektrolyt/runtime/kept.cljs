@@ -4,9 +4,7 @@
   can't hold.
 
   The values have a database of their own, so that neither saving the
-  library nor clearing the caches touches them. If the browser blocks
-  storage, e.g. in a private window, reading returns nil and saving does
-  nothing."
+  library nor clearing the caches touches them."
   (:require [taoensso.telemere :as tel]))
 
 (def database
@@ -23,7 +21,7 @@
 (defn- asked!
   "Call `f` with the object store of the values, in a transaction of
   `mode`, and return a promise of the result of the request that `f`
-  makes. The promise resolves to nil if the browser refuses."
+  makes. The promise rejects if the browser refuses."
   [mode f]
   (let [settled (fn [^js request resolve reject]
                   (set! (.-onsuccess request) #(resolve (.-result request)))
@@ -34,27 +32,32 @@
                      (set! (.-onupgradeneeded request)
                            #(.createObjectStore (.-result request) "values"))
                      (settled request resolve reject))))]
-    (-> opened
-        (.then (fn [^js db]
-                 (.finally (js/Promise.
-                            (fn [resolve reject]
-                              (settled (f (.objectStore (.transaction db "values" mode)
-                                                        "values"))
-                                       resolve
-                                       reject)))
-                           #(.close db))))
-        (.catch (fn [e]
-                  (tel/log! {:level :warn :id :kept/refused :error e}
-                            "The browser didn't read or save a value"))))))
+    (.then opened
+           (fn [^js db]
+             (.finally (js/Promise.
+                        (fn [resolve reject]
+                          (settled (f (.objectStore (.transaction db "values" mode)
+                                                    "values"))
+                                   resolve
+                                   reject)))
+                       #(.close db))))))
 
+;; A value that can't be read isn't the same as none: what the browser
+;; saved may say how it syncs, and a caller that took a failed read for
+;; nothing would sync another way
 (defn kept!
-  "Returns a promise of the value saved under `key`, or of nil."
+  "Returns a promise of the value saved under `key`, or of nil if there's
+  none. The promise rejects if the browser can't read it."
   [key]
   (asked! "readonly" #(.get ^js % key)))
 
 (defn keep!
   "Save `value` under `key`, and return a promise. The value has to be one
   that the browser can clone, e.g. a JavaScript object of strings and
-  handles."
+  handles. If the browser refuses, e.g. in a private window, nothing is
+  saved, and the promise resolves all the same."
   [key value]
-  (asked! "readwrite" #(.put ^js % value key)))
+  (.catch (asked! "readwrite" #(.put ^js % value key))
+          (fn [e]
+            (tel/log! {:level :warn :id :kept/not-saved :error e}
+                      "The browser didn't save a value"))))

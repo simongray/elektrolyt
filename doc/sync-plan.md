@@ -127,10 +127,32 @@ differ from the plan below:
 - **A sealed folder has no subscription list,** since the list would give
   away what the passphrase hides. Sealing removes the one that's there,
   and a tab that was hidden reads the passphrase before its next sync.
+- **A browser that can't open the sealed documents only reads.** Each
+  sync reads before it writes, which costs one more listing. Had such a
+  browser written, its profile and the subscription list would lie in
+  the clear beside the sealed ones, e.g. from a page over plain HTTP,
+  which can't seal.
+- **Unseal writes once all the same,** or the devices could never be
+  unsealed: each would wait for the others' documents. After that write
+  the browser only reads until the others are unsealed too. The sealed
+  document of a device that was removed doesn't count, since it stays in
+  the folder for good.
+- **A saved way that can't be read isn't taken for none.** A tab keeps
+  the way that it has, and a page that starts without one doesn't sync
+  until it reads the way or the listener chooses one. Otherwise a
+  browser with a passphrase would sync through the server's folder in
+  the clear whenever IndexedDB failed.
+- **Sealing only hides.** Whoever keeps the folder can still delete a
+  document, put an older one back or add a plain one. Binding each
+  document to its name, and refusing plain ones where a passphrase is
+  set, would be changes to like-minded's sealed store.
 - **Listeners are told apart by a header alone,** which a proxy in front
   sets, e.g. Tailscale Serve. The server has no login of its own, and
   [the public server proposal](public-server-proposal.md) stays a
-  proposal.
+  proposal. Anyone who reaches the port can send the header, so with one
+  the server starts only on localhost, or where `ELEKTROLYT_PROXY_ONLY`
+  says that nothing but the proxy reaches it. Without one it doesn't
+  start over a sync folder that holds the listeners' folders.
 - **Each listener's folder has an address of its own,** which the page
   gets from the server. A page that still holds one listener's library is
   refused at another's folder, e.g. a tab left open while someone else

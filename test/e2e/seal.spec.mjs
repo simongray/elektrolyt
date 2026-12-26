@@ -42,17 +42,24 @@ test('a passphrase seals the documents, and another device reads them once it ha
   const [first] = await documents();
   expect(await body(first)).toMatch(/^\{:encrypted 1/);
 
-  // a second device can't read it, and says so
+  // a second device can't read it, says so, and writes nothing beside it in the clear
   const context = await browser.newContext();
   await serve(context, show);
   const other = await context.newPage();
   await other.goto(`${origin}/settings`);
   const there = syncGroup(other);
   await there.getByRole('button', { name: 'Sync now' }).click();
-  await expect(there.getByText("Your other devices' documents are sealed. Enter their passphrase to read them.")).toBeVisible();
+  await expect(there.getByRole('status'))
+    .toHaveText("This browser wrote nothing, since your other devices' documents are sealed.");
+  await expect(there.getByText("Your other devices' documents are sealed. Enter their passphrase to sync with them."))
+    .toBeVisible();
   await expect(there.getByRole('button', { name: /^Remove / })).toHaveCount(0);
+  expect(await documents()).toEqual([first]);
 
-  // another passphrase is refused before anything is written with it
+  // a passphrase that's too short, and one that doesn't open the documents, are refused
+  await there.getByLabel('Passphrase').fill('short');
+  await there.getByRole('button', { name: 'Seal' }).click();
+  await expect(there.getByRole('status')).toHaveText('A passphrase needs at least 8 characters.');
   await there.getByLabel('Passphrase').fill('not the passphrase');
   await there.getByRole('button', { name: 'Seal' }).click();
   await expect(there.getByRole('status')).toHaveText("That passphrase doesn't open your other devices' documents.");
@@ -79,10 +86,21 @@ test('a passphrase seals the documents, and another device reads them once it ha
   await page.reload();
   await expect(group.getByRole('button', { name: 'Unseal' })).toBeVisible();
 
-  // unsealed, the first device writes its document in the clear again
+  // unsealed, the first device writes its document in the clear once, and then only reads
   await group.getByRole('button', { name: 'Unseal' }).click();
   await expect(group.getByLabel('Passphrase')).toBeVisible();
   await expect.poll(() => body(first)).not.toMatch(/^\{:encrypted/);
+  const hint = group.getByText("Your other devices' documents are sealed. Enter their passphrase to sync with them.");
+  await expect(hint).toBeVisible();
+
+  // once the second is unsealed too, both documents are in the clear and they sync as before
+  await other.goto(`${origin}/settings`);
+  await there.getByRole('button', { name: 'Unseal' }).click();
+  await expect(there.getByRole('status')).toHaveText('Synced.');
+  for (const name of sealed) expect(await body(name)).not.toMatch(/^\{:encrypted/);
+  await group.getByRole('button', { name: 'Sync now' }).click();
+  await expect(group.getByRole('status')).toHaveText('Synced.');
+  await expect(hint).toHaveCount(0);
   await context.close();
 });
 

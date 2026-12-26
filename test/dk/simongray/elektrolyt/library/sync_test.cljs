@@ -68,7 +68,23 @@
     (testing "a library that never synced is due at once"
       (is (sync/due? state))
       (is (sync/due? (assoc state :player playing)))
-      (is (nil? (sync/next-one (assoc state :server {})))))))
+      (is (nil? (sync/next-one (assoc state :server {})))))
+    (testing "no sync is due while the browser can't open the other devices' sealed documents"
+      (is (sync/ready? (assoc state :seal :needed)) "though it can still be asked to sync")
+      (is (not (sync/due? (assoc state :seal :needed))))
+      (is (nil? (sync/next-one (assoc state :seal :wrong)))))))
+
+(deftest the-documents-of-the-other-devices
+  (let [listed  (map #(hash-map :name %)
+                     ["desktop.edn" "phone.edn" "lost.edn" "phone.playing" "subscriptions.opml"])
+        profile (:profile (device "desktop"))]
+    (is (= ["phone.edn" "lost.edn"] (sync/other-documents listed profile)))
+    (is (= ["phone.edn"]
+           (sync/other-documents
+            listed
+            (:profile (:library (operations/applied (device "desktop") [:devices/retire "lost"] {})))))
+        "less those of removed devices, which stay in the folder")
+    (is (empty? (sync/other-documents nil profile)))))
 
 (defn played
   "The state of a browser that synced the library `seconds` ago and then

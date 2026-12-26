@@ -324,7 +324,46 @@
                                             :headers (as "bob@example.com")))))
           (is (= 403 (:status (response-for serving :get (str alices "phone.json")))))
           (is (= 200 (:status (response-for serving :get (str alices "phone.json")
-                                            :headers (as "alice@example.com")))))))
+                                            :headers (as "alice@example.com")))))
+          (testing "for a write, a deletion and a move into it too"
+            (is (= 403 (:status (response-for serving :put (str alices "phone.json")
+                                              :headers (as "bob@example.com") :body "{:bob 1}"))))
+            (is (= 403 (:status (response-for serving :delete (str alices "phone.json")
+                                              :headers (as "bob@example.com")))))
+            (let [bobs (:sync-path (info (as "bob@example.com")))]
+              (response-for serving :put (str bobs "tablet.json")
+                            :headers (as "bob@example.com") :body "{:bob 1}")
+              (is (not= 201 (:status (response-for serving :move (str bobs "tablet.json")
+                                                   :headers (assoc (as "bob@example.com")
+                                                                   "destination" (str "http://localhost:8400" alices "phone.json")
+                                                                   "overwrite"   "T")))))
+              (is (= "{}" (slurp (io/file dir "alice@example.com" "phone.json")))
+                  "which leave her document as it was")))))
+      (finally
+        (run! io/delete-file (reverse (file-seq dir)))))))
+
+(deftest a-server-that-wont-start
+  (let [dir (.toFile (Files/createTempDirectory "sync" (make-array FileAttribute 0)))]
+    (try
+      (testing "a header that names the listener is believed only behind the proxy"
+        (is (nil? (server/refusal {:listener-header "x-listener"})))
+        (is (nil? (server/refusal {:listener-header "x-listener" :host "127.0.0.1"})))
+        (is (re-find #"ELEKTROLYT_PROXY_ONLY"
+                     (server/refusal {:listener-header "x-listener" :host "0.0.0.0"})))
+        (is (nil? (server/refusal {:listener-header "x-listener" :host "0.0.0.0" :proxy-only? true})))
+        (is (nil? (server/refusal {:host "0.0.0.0"})) "which a server without one doesn't need"))
+      (testing "a sync folder with a folder for each listener needs the header"
+        (is (nil? (server/refusal {:sync-dir (str dir)})))
+        (is (nil? (server/refusal {:sync-dir (str (io/file dir "not-there-yet"))})))
+        (.mkdirs (io/file dir "alice@example.com"))
+        (spit (io/file dir "desktop.edn") "{}")
+        (is (nil? (server/refusal {:sync-dir (str dir)}))
+            "which an empty folder inside it isn't")
+        (spit (io/file dir "alice@example.com" "phone.edn") "{}")
+        (is (re-find #"ELEKTROLYT_LISTENER_HEADER" (server/refusal {:sync-dir (str dir)})))
+        (is (nil? (server/refusal {:sync-dir (str dir) :listener-header "x-listener"})))
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"holds a folder for each listener"
+                              (server/start! {:sync-dir (str dir)}))))
       (finally
         (run! io/delete-file (reverse (file-seq dir)))))))
 

@@ -111,10 +111,18 @@ Several listeners can share the server when the proxy in front names each
 of them in a header, as Tailscale Serve does with `Tailscale-User-Login`.
 Name the header in `ELEKTROLYT_LISTENER_HEADER`. Each listener then syncs
 through a folder of their own inside the sync folder, named after them,
-and a browser that two of them use keeps a library for each. The server
-trusts the header, so every request has to come through the proxy: leave
-the server on localhost, which is its default. A request without the
-header gets no sync folder.
+and a browser that two of them use keeps a library for each. A request
+without the header gets no sync folder.
+
+The server believes the header, and anyone who reaches its port can send
+one. So every request has to come through the proxy: leave the server on
+localhost, which is its default. With a header, the server doesn't start
+on another address, which the Docker image has. Set
+`ELEKTROLYT_PROXY_ONLY=true` there once nothing but the proxy reaches the
+port, and make sure that every other route to it removes the header. If
+you take the header away again, the server doesn't start while the sync
+folder holds the listeners' folders, since they would all sync through
+the one above them.
 
 The server can sync as a device of yours too, with `ELEKTROLYT_DEVICE=true`.
 It then fetches your feeds itself, keeps them in `.cache/device`, and
@@ -189,13 +197,25 @@ Settings:
   that your devices share, and load that folder to read theirs.
 
 A passphrase seals the documents, whichever way the browser syncs, so
-that whoever keeps the folder holds only ciphertext. Enter the same one
-in each browser, under Sync in Settings. It stays in that browser, and
-nobody can recover it: if you lose it, delete the sealed documents from
-the folder and seal again. The names of the documents stay readable. A
-browser that has the passphrase writes no `subscriptions.opml`, and
-sealing removes the one that's there. A browser can seal only on a page
-served over HTTPS or from localhost.
+that whoever keeps the folder can't read them. Enter the same one in each
+browser, under Sync in Settings. It has to be at least 8 characters long.
+It stays in that browser, and nobody can recover it: if you lose it,
+delete the sealed documents from the folder and seal again. A browser
+that has the passphrase writes no `subscriptions.opml`, and sealing
+removes the one that's there. A browser can seal only on a page served
+over HTTPS or from localhost.
+
+A browser without the passphrase writes nothing beside sealed documents,
+so it doesn't sync until you enter it. The document that it wrote before
+you sealed stays readable until then. To stop sealing, or to change the
+passphrase, press Unseal in each browser. The first ones only read until
+the last one is unsealed.
+
+Sealing hides your library, and that's all it does. The names of the
+documents stay readable, with the id of each device and when it last
+wrote. Whoever keeps the folder can still delete a document, put an
+older one back, or add a plain one of their own, which your browsers
+read like the document of one of your devices.
 
 Each browser keeps its own choice, and your devices meet where they sync
 the same way. What a device plays shows on the others only through a

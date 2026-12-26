@@ -24,6 +24,7 @@
             [dk.simongray.like-minded.store.encrypted :as encrypted]
             [dk.simongray.like-minded.store.folder :as folder]
             [dk.simongray.like-minded.store.webdav :as webdav]
+            [dk.simongray.mind-meld :as crdt]
             [dk.simongray.podcast.app.library :as library]
             [dk.simongray.elektrolyt.library :as app-library]
             [dk.simongray.elektrolyt.library.devices :as devices]
@@ -66,6 +67,11 @@
   syncs, e.g. when the page is shown, or nil. A sync waits for it."}
   settling
   (atom nil))
+
+(defonce ^{:doc "Whether the listener has just stopped sealing in this
+  tab. The next sync then writes without reading first (see step!)."}
+  unsealed
+  (atom false))
 
 (defn plain-store
   "The document store for `way`, a map from devices/way. It reads and
@@ -160,13 +166,19 @@
                                         (constantly nil)
                                         (constantly :wrong)))))))
 
+;; A removed device's document stays in the folder. A sealed one, e.g. a
+;; lost phone's, would otherwise keep the browser from writing for good.
 (defn other-documents
   "The names of the sync documents of the listener's other devices among
-  the listed `documents`, given the id of this `device`."
-  [documents device]
-  (->> (map :name documents)
-       (filter #(str/ends-with? % ".edn"))
-       (remove #{(str device ".edn")})))
+  the listed `documents`, given the `profile` of this device. The
+  documents of devices that the profile has as removed are left out."
+  [documents profile]
+  (let [extension ".edn"
+        device    #(subs % 0 (- (count %) (count extension)))]
+    (->> (map :name documents)
+         (filter #(str/ends-with? % extension))
+         (remove #(or (= (:device profile) (device %))
+                      (crdt/retired? profile (device %)))))))
 
 (defn ready?
   "Whether the library in `state` can sync: it has loaded, and the browser
@@ -182,9 +194,13 @@
 (defn next-one
   "The time of the next sync of the library in `state`, or nil if it can't
   sync. During playback a change waits a few minutes, which is the
-  :playing interval of podcast-clj's default-sync-cadence."
-  [{:keys [library] :as state}]
-  (when (ready? state)
+  :playing interval of podcast-clj's default-sync-cadence.
+
+  No sync is due while the browser can't open the sealed documents of the
+  other devices, since it would write nothing (see step!). It still
+  pulls, and a pull checks the seal again."
+  [{:keys [library seal] :as state}]
+  (when (and (ready? state) (nil? seal))
     (library/next-sync library {:playing? (playing? state)})))
 
 (defn due?
@@ -219,16 +235,19 @@
 (defn check-seal!
   "Set the :seal of `store` to what seal-of returns for the documents that
   the last listing found, so that Settings can ask for a passphrase that's
-  missing or wrong. Nothing changes if the documents can't be fetched."
+  missing or wrong. Returns a promise of the seal. If the documents can't
+  be fetched, the seal stays as it was."
   [store]
   (let [{:keys [library] :as state}  @store
         {:keys [passphrase] :as way} (devices/way state)]
-    (when (devices/runs? way)
-      (-> (seal-of way passphrase
-                   (other-documents @listed (get-in library [:profile :device])))
-          (.then #(when (not= % (:seal @store))
-                    (swap! store assoc :seal %)))
-          (.catch (constantly nil))))))
+    (if (devices/runs? way)
+      (-> (seal-of way passphrase (other-documents @listed (:profile library)))
+          (.then (fn [seal]
+                   (when (not= seal (:seal @store))
+                     (swap! store assoc :seal seal))
+                   seal))
+          (.catch #(:seal @store)))
+      (js/Promise.resolve (:seal state)))))
 
 (defn finished!
   "Merge `synced`, the result of a sync or a pull, into the library in
@@ -252,6 +271,37 @@
       (do (merged! store library)
           (if failed? :failed :synced)))))
 
+;; Sealing hides what the listener's devices write from whoever keeps the
+;; folder. A browser that can't open the sealed documents would undo that
+;; by writing its own profile and the subscription list beside them in the
+;; clear, e.g. on a page over plain HTTP, which can't seal. So each sync
+;; reads first, and such a browser writes nothing.
+;;
+;; If that held for a browser that stops sealing, the listener's devices
+;; could never be unsealed: each one would wait for the others' documents.
+;; So the sync that follows Unseal writes once without reading, which is
+;; the listener's own choice.
+(defn step!
+  "Sync the stored library of `store` through `backend`, and return a
+  promise of the result, in the shape that library/sync! returns. The
+  browser only pulls, and the result has :sealed? true, when it can't
+  open the sealed documents of the listener's other devices."
+  [store backend]
+  (let [library (:library @app-library/known)]
+    (if (first (reset-vals! unsealed false))
+      (library/sync! library [backend])
+      (.then (library/pull! library [backend])
+             (fn [{pulled :library :keys [report] :as result}]
+               (let [found (set (map :id report))]
+                 (if (found :sync/backend-failed)
+                   result
+                   (.then (if (or (:seal @store) (found :sync/unreadable-document))
+                            (check-seal! store)
+                            (js/Promise.resolve nil))
+                          #(if %
+                             (assoc result :sealed? true)
+                             (library/sync! pulled [backend]))))))))))
+
 (defn named!
   "Name this browser among the devices of the library in `store`, unless
   it has a name already. The default name comes from the user agent."
@@ -272,8 +322,10 @@
   document, where the listener's other devices read it. The write waits
   for the one before it."
   [store]
-  (let [{:keys [library] :as state} @store]
-    (when-let [told (and (live? state) (audio/telling store))]
+  (let [{:keys [library seal] :as state} @store]
+    ;; nothing is written beside sealed documents that the browser can't
+    ;; open
+    (when-let [told (and (live? state) (nil? seal) (audio/telling store))]
       (let [put  (:put (document-store (devices/way state)))
             name (player/document-name (get-in library [:profile :device]))
             body (player/document told (:pull library/default-sync-cadence))]
@@ -402,12 +454,13 @@
 ;; has read the way again, and takes the way from the store only then.
 (defn sync!
   "Sync the library in `store` with the listener's other devices. Returns
-  a promise of the outcome (see finished!), which is the running sync's
-  promise if this tab is syncing already, or nil if the library can't
-  sync. The promise resolves to nil if the library can no longer sync by
-  the time the sync would start.
+  a promise of the outcome, which is the running sync's promise if this
+  tab is syncing already, or nil if the library can't sync.
 
-  A running pull finishes first, since a device runs one step at a time."
+  The outcome is one of finished!, or :sealed when the browser only read
+  (see step!). It's nil if the library can no longer sync by the time
+  the sync would start. A running pull finishes first, since a device
+  runs one step at a time."
   [store]
   (when (ready? @store)
     (or @running
@@ -420,9 +473,8 @@
                     (.then #(app-library/save! store))
                     (.then #(let [state @store]
                               (when (ready? state)
-                                (library/sync! (:library @app-library/known)
-                                               [(backend (devices/way state))]))))
-                    (.then (fn [synced]
+                                (step! store (backend (devices/way state))))))
+                    (.then (fn [{:keys [sealed?] :as synced}]
                              (when synced
                                (let [outcome (finished! store synced)]
                                  (when (= :failed outcome)
@@ -431,7 +483,9 @@
                                  (played-elsewhere! store)
                                  (schedule-pull! store)
                                  (refresh/refresh-if-due! store)
-                                 outcome))))
+                                 (if (and sealed? (= :synced outcome))
+                                   :sealed
+                                   outcome)))))
                     (.catch (fn [e]
                               (tel/log! {:level :error :id :library/sync-failed :error e}
                                         "The library didn't sync")
@@ -468,15 +522,20 @@
   "Stop syncing the library in `store` in this browser, at the listener's
   request, and show how it goes in the status line of Settings' Sync
   group. The device is retired in the sync store, so the other devices
-  stop waiting for it. The library itself stays as it is."
+  stop waiting for it. The library itself stays as it is.
+
+  A browser that can't open the sealed documents of the other devices
+  writes nothing, so it's retired in its own library alone."
   [store]
-  (let [state @store]
+  (let [{:keys [seal] :as state} @store]
     (when (ready? state)
       (said! store "Stopping…")
       (-> (js/Promise.all #js [@running @pulling])
           (.then #(app-library/caught-up! store))
           (.then #(app-library/save! store))
-          (.then #(library/leave! (:library @app-library/known) [(backend (devices/way state))]))
+          (.then #(library/leave! (:library @app-library/known)
+                                  (when-not seal
+                                    [(backend (devices/way state))])))
           (.then (fn [{:keys [library report]}]
                    (when (some (comp #{:sync/backend-failed} :id) report)
                      (throw (ex-info "The other devices weren't told" {:report report})))
@@ -537,7 +596,9 @@
   "React to the state in `store` changing from `old` to `new`. Sync if a
   sync is due, or schedule the next one, when the profile changed, or
   when the library started or stopped being able to sync or an episode
-  started or stopped playing. When this tab's audio element starts playing
+  started or stopped playing. The same goes for a change of the seal,
+  e.g. when the other devices' documents were unsealed and the browser
+  can write again. When this tab's audio element starts playing
   an episode, sync that change at once and start pulling. Write the
   playing document when player/told-anew? is true."
   [store old new]
@@ -549,6 +610,7 @@
   (when-not (and (identical? (get-in old [:library :profile])
                              (get-in new [:library :profile]))
                  (= (ready? old) (ready? new))
+                 (= (:seal old) (:seal new))
                  (= (playing? old) (playing? new)))
     (sync-if-due! store)))
 

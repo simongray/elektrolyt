@@ -54,6 +54,10 @@
     (is (= {:kind :server :path "/dav/0123456789abcdef/"}
            (devices/way (assoc-in server [:server :sync-path] "/dav/0123456789abcdef/")))
         "at the address of this listener's folder, where the server keeps one each")
+    (testing "a saved way that couldn't be read is no way to sync, nor the server's folder in its place"
+      (is (= {:kind :unread} (devices/way (assoc server :way {:kind :unread}))))
+      (is (not (devices/runs? {:kind :unread})))
+      (is (not (devices/syncs? (assoc server :library mac :way {:kind :unread})))))
     (testing "the kinds on offer, by what the server keeps and the browser can do"
       (is (= [:server :folder :webdav :files] (devices/kinds (assoc server :can-pick? true))))
       (is (= [:webdav :files] (devices/kinds {}))))
@@ -190,4 +194,6 @@
 (deftest what-settings-says-of-a-sync-that-was-asked-for
   (is (= ["Syncing…" "Synced." "Another tab is syncing." "Couldn't sync." "Couldn't sync."]
          (map devices/status-text [:syncing :synced :busy :failed nil]))
-      "a failure too when the library couldn't sync at all"))
+      "a failure too when the library couldn't sync at all")
+  (is (re-find #"^This browser wrote nothing" (devices/status-text :sealed))
+      "a browser that can't open the sealed documents only reads"))

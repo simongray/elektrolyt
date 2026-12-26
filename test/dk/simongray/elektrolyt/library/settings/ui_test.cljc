@@ -72,6 +72,13 @@
                    (text-of (by-id (group (assoc-in state [:server :listener] "alice@example.com"))
                                    :p "sync-way-hint")))
           "by the listener's name, where the server keeps a folder each"))
+    (testing "a saved way that couldn't be read is in the menu, with nothing to seal or sync"
+      (let [x (group (assoc state :way {:kind :unread} :can-seal? true))]
+        (is (= "unread" (chosen x "sync-way")))
+        (is (= "unread" (first (options (assoc state :way {:kind :unread})))))
+        (is (re-find #"couldn't read how it syncs" (text-of (by-id x :p "sync-way-hint"))))
+        (is (nil? (by-id x :input "sync-passphrase")))
+        (is (nil? (by-id x :p "sync-now-hint")))))
     (testing "a browser without a way has the choice alone"
       (is (empty? (elements :button (group {:library inbox-test/lib}))))
       (is (nil? (by-id (group {:library inbox-test/lib}) :input "device-name"))))

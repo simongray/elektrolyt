@@ -531,8 +531,40 @@
   server
   (atom nil))
 
+;; The server believes the header that names the listener, and anyone who
+;; reaches its port can send one. Tailscale Serve removes the header from
+;; a request that already has it, so the header is true only for requests
+;; that come through the proxy. A second route to the port, e.g. one that
+;; a container publishes, would let a client name any listener.
+;; https://tailscale.com/kb/1312/serve#identity-headers
+;;
+;; Without the header, the sync folder itself is everyone's. If it
+;; already holds a folder for each listener, a server that lost its
+;; setting would merge their libraries there.
+(defn refusal
+  "The reason why the server doesn't start with the `opts` of start!, as a
+  sentence, or nil if it starts."
+  [{:keys [host sync-dir listener-header proxy-only?] :as opts}]
+  (cond
+    (and listener-header
+         (not proxy-only?)
+         (not (contains? #{nil "localhost" "127.0.0.1" "::1"} host)))
+    (str "The server names each listener by the header " listener-header
+         ", which anyone who reaches its port can send. Listen on localhost "
+         "behind the proxy, or set ELEKTROLYT_PROXY_ONLY=true where nothing "
+         "but the proxy reaches the port.")
+
+    (and sync-dir
+         (not listener-header)
+         (some #(str/ends-with? (.getName ^java.io.File %) ".edn")
+               (mapcat #(.listFiles ^java.io.File %) (.listFiles (io/file sync-dir)))))
+    (str "The sync folder " sync-dir " holds a folder for each listener, "
+         "and no header names them, so they'd all sync through one folder. "
+         "Set ELEKTROLYT_LISTENER_HEADER again.")))
+
 (defn start!
-  "Start the server with the `opts` below, unless it's running.
+  "Start the server with the `opts` below, unless it's running. It throws
+  where refusal has a reason not to start.
 
   - :port, 8400 by default
   - :host, the address to listen on, localhost by default. The server has
@@ -554,6 +586,9 @@
     Serve. Each listener then gets a sync folder of their own. Pass it
     only where every request comes through that proxy, since anyone else
     could send the header themselves
+  - :proxy-only?, true to say that nothing but that proxy reaches the
+    port, which a server with a :listener-header needs on any :host but
+    localhost
   - :device?, whether the server syncs as a device of the listener, which
     keeps their feeds current and serves the gpodder API for other
     podcast apps, false by default. It needs a :sync-dir
@@ -567,7 +602,10 @@
             client-dir  "public"
             secrets     (System/getenv "PODCAST_APP_SECRETS")
             artwork-dir ".cache/artwork"
-            device-dir  ".cache/device"}}]
+            device-dir  ".cache/device"}
+     :as   opts}]
+   (when-let [reason (refusal opts)]
+     (throw (ex-info reason (select-keys opts [:host :sync-dir :listener-header]))))
    (when-not @server
      (let [podcastindex    (podcastindex-credentials secrets)
            listener-header (some-> listener-header str/lower-case)
@@ -622,6 +660,8 @@
   - ELEKTROLYT_LISTENER_HEADER, the header in which a proxy in front
     names the listener, e.g. Tailscale-User-Login, so that each listener
     gets a sync folder
+  - ELEKTROLYT_PROXY_ONLY, true to say that nothing but that proxy reaches
+    the port, where the server listens on another address than localhost
   - ELEKTROLYT_DEVICE, true for a server that syncs as a device of the
     listener and serves the gpodder API, with its feeds in .cache/device"
   [env]
@@ -629,6 +669,7 @@
         host   (given "ELEKTROLYT_HOST")
         port   (given "ELEKTROLYT_PORT")
         header (given "ELEKTROLYT_LISTENER_HEADER")
+        proxy  (given "ELEKTROLYT_PROXY_ONLY")
         device (given "ELEKTROLYT_DEVICE")]
     (when (and port (not (re-matches #"\d{1,5}" port)))
       (throw (ex-info "ELEKTROLYT_PORT is not a port number" {:port port})))
@@ -641,6 +682,7 @@
       host              (assoc :host host)
       port              (assoc :port (parse-long port))
       header            (assoc :listener-header header)
+      (= "true" proxy)  (assoc :proxy-only? true)
       (= "true" device) (assoc :device? true))))
 
 (defn -main
@@ -651,11 +693,14 @@
 
   Build a release of the app with user/release! first."
   [& _]
-  (let [{:keys [client-dir] :as opts} (settings (System/getenv))]
-    (when-not (.isFile (io/file client-dir "index.html"))
+  (let [{:keys [client-dir] :as opts} (settings (System/getenv))
+        reason (if (.isFile (io/file client-dir "index.html"))
+                 (refusal opts)
+                 (str "There's no release of the app in " client-dir "/. "
+                      "Build one with: clojure -M:cljs clj-run user/release!"))]
+    (when reason
       (binding [*out* *err*]
-        (println (str "There's no release of the app in " client-dir "/. "
-                      "Build one with: clojure -M:cljs clj-run user/release!")))
+        (println reason))
       (System/exit 1))
     (start! opts)))
 

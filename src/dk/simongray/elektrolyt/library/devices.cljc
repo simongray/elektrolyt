@@ -29,7 +29,9 @@
 
   A way of any kind can have a :passphrase, which seals its documents.
   The map also holds what the listener entered for the other kinds, so
-  that switching back to a kind needs nothing entered again."
+  that switching back to a kind needs nothing entered again. A way of
+  the kind :unread is one that the browser saved and couldn't read, and
+  nothing syncs through it."
   [{chosen :way :as state}]
   (let [kind (:kind chosen)
         path (get-in state [:server :sync-path])]
@@ -126,14 +128,16 @@
 
     (not can-seal?)
     (str "Your other devices' documents are sealed. This page can't open "
-         "them, since it isn't served over HTTPS.")
+         "them, since it isn't served over HTTPS, so this browser doesn't "
+         "sync with them.")
 
     (= :wrong seal)
     (str "This browser's passphrase doesn't open your other devices' "
          "documents. Enter the one that they use.")
 
     :else
-    "Your other devices' documents are sealed. Enter their passphrase to read them."))
+    (str "Your other devices' documents are sealed. Enter their passphrase "
+         "to sync with them.")))
 
 ;; A sync client such as Dropbox takes seconds to minutes to carry a file
 ;; to the other devices, and it keeps every version of the file. So a
@@ -254,12 +258,14 @@
 (defn status-text
   "The message that Settings shows for a sync that the listener asked
   for, by its `outcome`: :syncing, :synced, :busy while another tab
-  syncs, and anything else for a failure."
+  syncs, :sealed for a browser that wrote nothing since it can't open
+  the other devices' sealed documents, and anything else for a failure."
   [outcome]
   (case outcome
     :syncing "Syncing…"
     :synced  "Synced."
     :busy    "Another tab is syncing."
+    :sealed  "This browser wrote nothing, since your other devices' documents are sealed."
     "Couldn't sync."))
 
 (defn load-text
