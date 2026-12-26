@@ -66,10 +66,18 @@
                       #(.then (js/Promise.resolve (list))
                               (fn [documents] (reset! listed documents)))))))
 
+;; The listener's subscriptions lie beside the profiles as an OPML
+;; subscription list too, which any podcast app can import from a file,
+;; and which needs no Elektrolyt to read. A device writes it only when its
+;; subscriptions change, with the same bytes as the others (measured on
+;; 2026-12-26), so a position that moves on never rewrites it.
+;; https://opml.org/spec2.opml#subscriptionLists
+;; https://support.pocketcasts.com/article/opml-import/
 (defn backend
-  "The backend of the `way` that this browser syncs, as devices/way has it."
+  "The backend of the `way` that this browser syncs, as devices/way has
+  it, which keeps subscriptions.opml beside the profiles."
   [way]
-  (library/backend (document-store way)))
+  (library/backend (document-store way) {:opml? true}))
 
 (defn ready?
   "Whether the library in `state` can sync: it's read, and this browser

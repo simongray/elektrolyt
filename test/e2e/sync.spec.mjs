@@ -8,8 +8,8 @@
 // The test opens a server of its own, with a sync folder for this browser
 // alone (playwright.config.mjs), under the full address of each page.
 
-import { test, expect, announcement, episodePath, episodes, navLink, openQueue, playsPast, seemHidden, serve,
-  showPath, showTitle, subscribed } from './fixtures.mjs';
+import { test, expect, announcement, episodePath, episodes, feedUrl, navLink, openQueue, playsPast, seemHidden,
+  serve, showPath, showTitle, subscribed } from './fixtures.mjs';
 
 const [first] = episodes;
 
@@ -69,6 +69,10 @@ test('a second device takes up what the first subscribed to, queued and played',
   await navLink(other, 'Library').click();
   await expect(other.getByRole('region', { name: 'Shows' }).getByRole('heading', { name: showTitle }))
     .toBeVisible();
+
+  // the folder has the subscriptions as a list for any podcast app too
+  const list = await request.get(`${origin}/dav/subscriptions.opml`);
+  expect(await list.text()).toContain(`xmlUrl="${feedUrl}"`);
 
   // The second device plays the episode for a while, in a page that loaded
   // with the show's feed, so that its player has the episode. Its page is

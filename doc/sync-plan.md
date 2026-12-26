@@ -28,7 +28,7 @@ you want one.
 
 ## Where it stands
 
-Stages 1 to 5 are built, and the page treats the server's folder as one
+Stages 1 to 6 are built, and the page treats the server's folder as one
 of several [ways to sync](#ways-to-sync). These things differ from the plan
 below:
 
@@ -97,6 +97,11 @@ below:
 - **No push.** At a hand-off both devices play for up to 15 seconds. A
   push would make the server more than a folder, so it waits until the
   hand-off has been used as it is.
+- **Every device writes the subscription list,** once each time its
+  subscriptions change, with the same bytes as the others. A position
+  that moves on doesn't rewrite it. Podcast apps import such a list from
+  a file rather than an address, so Export in Settings stays the way to
+  hand one to an app, and the folder's copy is the backup.
 
 
 ## Ways to sync

@@ -148,6 +148,10 @@ device fetches the feeds itself. The server that
 `(start!)` and `(listen!)` run keeps a sync folder too, so the browsers on
 your own machine sync with each other.
 
+The folder also has `subscriptions.opml`, your subscriptions as a list
+that any podcast app can import from a file. It's a backup that needs no
+Elektrolyt to read.
+
 
 Principles
 ----------

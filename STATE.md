@@ -138,6 +138,7 @@ On the server
 |---|---|---|---|---|
 | The sync folder, at `/dav/` | A document per device with its whole profile, where the server keeps the folder | Each device, with podcast-clj's `library/sync!`, through `library.sync` | The listener's other devices, in the same way | Never by the app |
 | The sync folder, at `/dav/` | A small document per device with what its player plays and where it is, named after the device and ending in `.playing` | The tab of the device that plays, through `library.sync` | The listener's other devices, with each sync and pull | When the device is removed or stops syncing |
+| The sync folder, at `/dav/` | `subscriptions.opml`, the listener's subscriptions as a list that other podcast apps can import | Each device, when its subscriptions change, with podcast-clj's `library/sync!`, through `library.sync` | Nothing in the app | Never by the app |
 
 
 Facts in two places
@@ -149,7 +150,8 @@ Facts in two places
 - **The profile** is in the library of each device and, as that device's
   document, in the place that the device syncs through, which so far is
   the server's sync folder. A sync merges the documents of the other
-  devices into the profile, so no copy replaces another.
+  devices into the profile, so no copy replaces another. The
+  subscriptions are there once more, as `subscriptions.opml`.
 - **The playback position** is in the element, in `:player`, in the
   profile of `:library`, and in IndexedDB, since the element alone knows
   where it is, and the library is told at moments. The device's playing
