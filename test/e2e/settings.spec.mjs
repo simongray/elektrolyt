@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect, episodePath, episodes, feedUrl, navLink, showPath, showTitle } from './fixtures.mjs';
+import { test, expect, episodePath, episodes, feedUrl, navLink, showPath, showTitle, tab } from './fixtures.mjs';
 
 /** An OPML file of the show, as another podcast app exports it. */
 const opml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -61,11 +61,11 @@ test('the keyboard goes down one column and then the other, and finds the file p
   await page.goto('/settings');
 
   await main.getByRole('switch', { name: 'Explicit episodes' }).focus();
-  await page.keyboard.press('Tab');
+  await tab(page);
   await expect(main.getByRole('button', { name: 'Move up Podcast Index' })).toBeFocused();
 
   await main.getByRole('switch', { name: 'Episodes from drpodcast.nu' }).focus();
-  await page.keyboard.press('Tab');
+  await tab(page);
   await expect(main.getByLabel('Import from an OPML file')).toBeFocused();
   await expect(main.locator('.file-button')).toHaveCSS('outline-style', 'solid');
 });
@@ -272,12 +272,11 @@ test('the lock screen follows the choice of what next and previous go to', async
   // the handlers that the page gives the lock screen, the last of each
   await page.addInitScript(() => {
     window.handlers = {};
-    const session = navigator.mediaSession;
-    if (!session) return;
-    const set = session.setActionHandler.bind(session);
-    session.setActionHandler = (action, handler) => {
+    if (!window.MediaSession) return;
+    const set = MediaSession.prototype.setActionHandler;
+    MediaSession.prototype.setActionHandler = function (action, handler) {
       window.handlers[action] = Boolean(handler);
-      return set(action, handler);
+      return set.call(this, action, handler);
     };
   });
   await page.goto(episodePath(episodes[0]));

@@ -8,7 +8,7 @@ on:
 
 jobs:
   test:
-    name: Java 25, Node 24, Firefox and Chrome
+    name: Java 25, Node 24, Firefox, Chrome and WebKit
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -59,16 +59,17 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
 
       # The tests run against a release of the app in target/release/, as a
-      # listener gets it, in Playwright's Firefox and the runner's own
-      # Chrome, with the libraries of deps.edn rather than checkouts beside
-      # this one. Locally, npm run e2e runs them against the watch's build.
+      # listener gets it, in Playwright's Firefox and WebKit and the
+      # runner's own Chrome, with the libraries of deps.edn rather than
+      # checkouts beside this one. Locally, npm run e2e runs them against
+      # the watch's build.
       - name: End-to-end tests
         env:
           E2E_ALIASES: ':server'
           E2E_RELEASE: '1'
         run: |
           clojure -M:cljs clj-run user/release!
-          npx playwright install --with-deps firefox
+          npx playwright install --with-deps firefox webkit
           npm run e2e
 
       # also when a test failed only once, and passed on its retry

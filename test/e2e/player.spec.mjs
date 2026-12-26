@@ -1,4 +1,4 @@
-import { test, expect, episodePath, episodes, playsPast } from './fixtures.mjs';
+import { test, expect, episodePath, episodes, playsPast, tab } from './fixtures.mjs';
 
 /** The `seconds` in words, as the seek bar's aria-valuetext has them under a minute. */
 function inWords(seconds) {
@@ -47,7 +47,7 @@ test('a paused episode is paused at the same second after a reload', async ({ pa
   await expect.poll(() => audio.evaluate(a => Math.floor(a.currentTime))).toBe(second);
 });
 
-test('the keyboard reaches the volume from the speaker, and Escape hides it', async ({ page }) => {
+test('the keyboard reaches the volume from the speaker, and Escape hides it', async ({ page, browserName }) => {
   await page.goto(episodePath(episodes[0]));
   const player = page.getByRole('region', { name: 'Player' });
   const audio = player.locator('audio');
@@ -58,15 +58,16 @@ test('the keyboard reaches the volume from the speaker, and Escape hides it', as
   await expect(slider).toBeHidden();
   // from the button before it
   await player.getByRole('button', { name: /^Forward/ }).focus();
-  await page.keyboard.press('Tab');
+  await tab(page);
   await expect(speaker).toBeFocused();
   await expect(slider).toBeVisible();
-  await page.keyboard.press('Tab');
+  await tab(page);
   await expect(slider).toBeFocused();
 
   await playsPast(page, 2);
   await expect(slider).toBeVisible();
-  await page.keyboard.press('Home');
+  // WebKit takes Home as the top of an upright slider, and End as its bottom
+  await page.keyboard.press(browserName === 'webkit' ? 'End' : 'Home');
   await expect.poll(() => audio.evaluate(a => a.volume)).toBe(0);
   await expect(slider).toHaveAttribute('aria-valuetext', '0%');
   await page.keyboard.press('ArrowUp');

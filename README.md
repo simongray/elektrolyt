@@ -265,13 +265,14 @@ To run the server's tests on the JVM:
 clojure -X:server:test
 ```
 
-The end-to-end tests run in Firefox and your installed Chrome, against the
-app in `public/`, with a server of their own on a free port. The watch
-builds the app there, so start the watch first, or else build the app
-with `clojure -M:cljs compile app`. Install Playwright's Firefox once:
+The end-to-end tests run in Firefox, WebKit and your installed Chrome,
+against the app in `public/`, with a server of their own on a free port.
+The watch builds the app there, so start the watch first, or else build
+the app with `clojure -M:cljs compile app`. Install Playwright's Firefox
+and WebKit once:
 
 ```bash
-npx playwright install firefox
+npx playwright install firefox webkit
 ```
 
 Then run them. Their server takes the `:server` and `:local` aliases unless

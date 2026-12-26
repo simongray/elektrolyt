@@ -149,7 +149,8 @@ for (const width of [320, 900]) {
   });
 }
 
-test('a show from the cache past its time that has not changed is asked about with its ETag, and stays', async ({ page, show }) => {
+test('a show from the cache past its time that has not changed is asked about with its ETag, and stays', async ({ page, show, browserName }) => {
+  test.skip(browserName === 'webkit', "Playwright's WebKit can't answer a request with a 304");
   show.headers = { 'Cache-Control': 'max-age=1', ETag: '"v1"' };
   const asked = [];
   page.on('request', request => {
