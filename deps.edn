@@ -19,12 +19,13 @@
                                    :git/sha "fefe69e7febfbe5652a00a0449861d8fe15b5eb7"}
          dk.simongray/html-pieces {:git/url "https://github.com/simongray/html-pieces"
                                    :git/sha "da5666191242149d2e5d6f10e73bdd399d85b6f0"}
-         ;; play-nice comes from a commit of its master, until its next
-         ;; release. It leaves an element's seekable ranges unread before its
-         ;; metadata, so that an episode plays in WebKit on Linux, and its
-         ;; newest takes the playbacks of other devices.
+         ;; play-nice comes from a commit, until its next release. It leaves
+         ;; an element's seekable ranges unread before its metadata, so that
+         ;; an episode plays in WebKit on Linux, and seeks again where that
+         ;; engine lost the start position. Its newest takes the playbacks
+         ;; of other devices.
          dk.simongray/play-nice   {:git/url "https://github.com/simongray/play-nice"
-                                   :git/sha "4607daa98d0f4ccc04281c52ae398be954118a2d"}
+                                   :git/sha "66433cbff8c30f8b9fad4017e8973df46ae2f04f"}
          dk.simongray/colour-coded {:mvn/version "0.3.1"}
          no.cjohansen/replicant   {:git/url "https://github.com/pyze/replicant.git"
                                    :git/sha "ec3cdd264a6660926cf11bc55c25cac7008b8fd1"}

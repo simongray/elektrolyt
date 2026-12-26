@@ -89,21 +89,16 @@ test('a second device takes up what the first subscribed to, queued and played',
 
   // And the first device's player, which never played, takes the episode
   // up near there once its page is shown again, while the second plays
-  // on. In WebKit on Linux it stays at the start: a paused element there
-  // seeks to a position set before its metadata while its duration is
-  // still 0, which keeps it at 0.
-  if (testInfo.project.name !== 'webkit' || process.platform !== 'linux') {
-    await expect(async () => {
-      await seemHidden(page, false);
-      expect(await position(page)).toBeGreaterThan(1);
-    }).toPass({ timeout: 45_000 });
-    expect(await position(page)).toBeLessThan(30);
-  }
+  // on.
+  await expect(async () => {
+    await seemHidden(page, false);
+    expect(await position(page)).toBeGreaterThan(1);
+  }).toPass({ timeout: 45_000 });
+  expect(await position(page)).toBeLessThan(30);
 
   // The first device's player shows where the episode plays, and its Play
   // here takes it over from where it is. The second device, still hidden,
   // reads that within seconds, pauses, and shows where it plays now.
-  await seemHidden(page, false);
   const mine = page.getByRole('region', { name: 'Player' });
   await expect(mine.getByText(/^Playing on /).first()).toBeVisible({ timeout: 45_000 });
   await expect(mine.getByRole('status')).toHaveText(/^Playing on .+\.$/);
