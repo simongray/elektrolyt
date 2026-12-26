@@ -93,6 +93,16 @@ export function navLink(page, title) {
   return page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: title });
 }
 
+// Safari's Tab goes to the next field or pop-up menu, and its Option-Tab
+// to the next clickable item too, unless the listener swaps the two in
+// Safari's settings
+// https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac
+/** Press Tab in the `page` so that the focus stops at buttons and links too. */
+export function tab(page) {
+  const webkit = page.context().browser().browserType().name() === 'webkit';
+  return page.keyboard.press(webkit ? 'Alt+Tab' : 'Tab');
+}
+
 /**
  * Open the Queue page in the `page` without a reload, from Home's start of
  * the queue, since the navigation has no link to it, and the player has

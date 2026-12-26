@@ -1,7 +1,7 @@
 // The tests press the buttons of the queue with Enter, as a keyboard user
 // does, since the focus stays in place for them.
 
-import { test, expect, announcement, episodePath, episodes, openQueue, playsPast, showTitle }
+import { test, expect, announcement, episodePath, episodes, openQueue, playsPast, showTitle, tab }
   from './fixtures.mjs';
 
 const [first, second, third] = episodes;
@@ -100,7 +100,7 @@ test('moving and removing an episode keep the focus in Up next', async ({ page }
   const grip = upNext(page).getByRole('button', { name: `Move ${first.title}`, exact: true });
   await grip.press('Enter');
   await expect(grip).toHaveAttribute('aria-expanded', 'true');
-  await grip.press('Tab');
+  await tab(page);
   await expect(upNext(page).getByRole('button', { name: `Move down ${first.title}` })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(titles(page)).toHaveText([second.title, first.title]);

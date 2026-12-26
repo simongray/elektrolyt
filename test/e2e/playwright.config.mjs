@@ -1,7 +1,7 @@
-// The end-to-end tests, in Firefox and in your installed Chrome, against
-// the app's own server on a free port. The server serves the app that the
-// watch built into public/, or with E2E_RELEASE=1, the release that
-// user/release! built into target/release/.
+// The end-to-end tests, in Firefox, WebKit and your installed Chrome,
+// against the app's own server on a free port. The server serves the app
+// that the watch built into public/, or with E2E_RELEASE=1, the release
+// that user/release! built into target/release/.
 //
 //     npm run e2e
 
@@ -31,8 +31,10 @@ const port = process.env.E2E_PORT;
 
 // The server above keeps no sync folder, so that the devices of two tests
 // never sync with each other. sync.spec.mjs opens a server that does, one
-// for each browser, since the two run the test at once.
-process.env.E2E_SYNC_PORTS ||= JSON.stringify({ firefox: await freePort(), chrome: await freePort() });
+// for each browser, since they run the test at once.
+process.env.E2E_SYNC_PORTS ||= JSON.stringify({
+  firefox: await freePort(), chrome: await freePort(), webkit: await freePort(),
+});
 process.env.E2E_SYNC_DIR ||= mkdtempSync(join(tmpdir(), 'elektrolyt-sync-'));
 
 // without the secrets of the Podcast Index, which no test searches
@@ -69,6 +71,7 @@ export default defineConfig({
   projects: [
     { name: 'firefox', use: { browserName: 'firefox' } },
     { name: 'chrome', use: { browserName: 'chromium', channel: 'chrome' } },
+    { name: 'webkit', use: { browserName: 'webkit' } },
   ],
   webServer: {
     command: `clojure -M${aliases} -e "${start}"`,

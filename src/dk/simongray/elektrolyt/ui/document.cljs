@@ -111,6 +111,12 @@
 ;; reader loses its place, e.g. on an Undo that another tab left nothing
 ;; to undo
 ;; https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html
+;;
+;; A heading that takes over from the one before it doesn't scroll, since
+;; the page's scroll is restore-scroll!'s. WebKit scrolls to a new focus
+;; from a timer, which would undo the restore, where Chrome and Firefox
+;; scroll at once (LocalFrameView::scheduleScrollToFocusedElement).
+;; https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/LocalFrameView.cpp
 (defn render!
   "Render the page for `state`, and give the window its title, icon and
   colours. When the render removes the focused element, the focus moves
@@ -122,7 +128,8 @@
     (when-let [selector (and focused
                              (not (.-isConnected focused))
                              (.getAttribute focused "data-refocus"))]
-      (some-> (js/document.querySelector selector) .focus)))
+      (some-> (js/document.querySelector selector)
+              (.focus #js {:preventScroll (= "H1" (.-tagName focused))}))))
   (let [title (ui/document-title state)]
     (when (not= title js/document.title)
       (set! js/document.title title)))
