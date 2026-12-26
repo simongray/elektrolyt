@@ -116,20 +116,39 @@
                  (assoc context :response (refused message)))
                context))}))
 
-;; Fetch Metadata Request Headers, W3C Working Draft of 2021-03-29
+;; Fetch Metadata Request Headers, W3C Working Draft of 2021-03-29. A
+;; browser sets them only on a request to a potentially trustworthy URL,
+;; so not over plain HTTP to a home server's name. It sends Origin with
+;; every request that's neither a GET nor a HEAD, so the Origin is
+;; compared with the name that the request was sent to. A proxy in front
+;; may pass that name on in X-Forwarded-Host.
+;; https://www.w3.org/TR/fetch-metadata/#sec-fetch-site-header
+;; https://fetch.spec.whatwg.org/#origin-header
+;; https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#using-standard-headers-to-verify-origin
+(defn- foreign?
+  "Whether the `headers` of a request say that a page of another origin
+  sent it."
+  [{:strs [sec-fetch-site origin host x-forwarded-host]}]
+  (or (contains? #{"cross-site" "same-site"} sec-fetch-site)
+      (and (some? origin)
+           (not (contains? (set (keep #(some-> % str/lower-case)
+                                      [host x-forwarded-host]))
+                           (some-> (re-find #"(?i)^https?://(.+)$" origin)
+                                   second
+                                   str/lower-case))))))
+
 (def same-origin-writes
   "An interceptor that refuses a write from a page of another origin, e.g.
-  another site's form that posts here. Clients other than browsers send no
-  Sec-Fetch-Site, so their writes get through."
+  another site's form that posts here. Clients other than browsers send
+  neither Sec-Fetch-Site nor Origin, so their writes get through."
   (interceptor/interceptor
    {:name  ::same-origin-writes
     :enter (fn [{{:keys [headers request-method]} :request :as context}]
-             (let [site (get headers "sec-fetch-site")]
-               (if (and (#{"cross-site" "same-site"} site)
-                        (not (#{:get :head :options} request-method)))
-                 (let [message "The server takes no writes from other sites."]
-                   (assoc context :response (refused message)))
-                 context)))}))
+             (if (and (foreign? headers)
+                      (not (#{:get :head :options} request-method)))
+               (let [message "The server takes no writes from other sites."]
+                 (assoc context :response (refused message)))
+               context))}))
 
 (def folders
   "An interceptor that rewrites a path that ends in a slash to its

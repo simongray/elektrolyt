@@ -219,7 +219,19 @@
   (testing "a write from another site is refused"
     (is (= 403 (:status (response-for connector :post "/proxy"
                                       :headers {"sec-fetch-site"
-                                                "cross-site"}))))))
+                                                "cross-site"})))))
+  (testing "also over plain HTTP, where a browser sends only the Origin"
+    (let [post! #(:status (response-for connector :post "/proxy"
+                                        :headers (merge {"host" "localhost:8400"} %)))]
+      (is (= 403 (post! {"origin" "http://evil.example"})))
+      (is (= 403 (post! {"origin" "http://localhost:9000"})) "another port is another origin")
+      (is (= 403 (post! {"origin" "null"})))
+      (is (not= 403 (post! {"origin" "http://localhost:8400"})) "the app's own page")
+      (is (not= 403 (post! {"origin" "http://LOCALHOST:8400"})))
+      (is (not= 403 (post! {"origin"           "https://pi.example.ts.net:8443"
+                            "x-forwarded-host" "pi.example.ts.net:8443"}))
+          "behind a proxy that passes the page's name on")
+      (is (not= 403 (post! {})) "and a client that's no browser"))))
 
 (deftest names-test
   (let [named (server/connector {:port       8400

@@ -143,7 +143,12 @@
           (io/delete-file phones)
           (phone-synced! sync-dir)
           (is (some? (device/step! registry "" {:fetch fetch})))
-          (is (= [["https://a.example/1.mp3" 600]] (actions c {}))))))))
+          (is (= [["https://a.example/1.mp3" 600]] (actions c {}))))
+        (testing "a gpodder app's call meets the seal before the device's next step"
+          (is (= 2 (count (servers))))
+          (spit phones (encrypted/encrypt (slurp phones) "a passphrase" {:iterations 1000}))
+          (is (= 403 (actions c {})))
+          (is (= [] (servers)) "and writes nothing beside it"))))))
 
 (deftest a-server-that-is-no-device
   (let [c (server/connector {:port 8400 :client-dir "public"})]

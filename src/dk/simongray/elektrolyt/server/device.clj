@@ -171,8 +171,10 @@
          ;; a merge keeps the atom's own skeletons, so they're taken again
          ;; from the feeds that the step fetched
          (let [library (swap! lib #(device/remembered (library/merge % (:library stepped))))]
+           ;; a device that the listener removed syncs no more, which
+           ;; nothing else would say
            (doseq [{:keys [id] :as problem} (:report stepped)
-                   :when (or (= :sync/backend-failed id)
+                   :when (or (#{:sync/backend-failed :sync/retired-device} id)
                              (not= "sync" (some-> id namespace)))]
              (tel/log! {:level :warn :id :device/step-problem
                         :data  {:folder folder :problem problem}}
@@ -238,7 +240,13 @@
   [registry folder-fn]
   (fn [request]
     (let [folder (folder-fn request)
-          device (some->> folder (device! registry))]
+          device (some->> folder (device! registry))
+          ;; the listener may have sealed their documents since the
+          ;; device's last step, which the handler would write beside
+          device (when device
+                   (if (sealed? (:sync-store device) (ids folder))
+                     (forget! registry folder)
+                     device))]
       (cond
         device ((:gpodder device) request)
         folder (ring/text-response 403 "The listener's documents are sealed, so the server can't sync them.")
