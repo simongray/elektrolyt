@@ -37,6 +37,9 @@
 (deftest the-status-of-the-episodes
   (is (= "Loading episodes…" (show/status-text :loading 20 nil))
       "while the whole feed is fetched, or the cache is read")
+  (is (= [[:p.counting {:role "status"} [:span.visually-hidden "Loading episodes…"]]]
+         (elements :p.counting (show/content (show-page {:feeds {url {:feed (fed "A Show" {} "One")}}}) [:h1 "A Show"])))
+      "on a line that keeps its place then, though only a screen reader hears it")
   (is (= "207 episodes." (show/status-text :done 207 nil)))
   (is (= "207 episodes." (show/status-text :checking 207 nil)) "and while it's fetched again")
   (is (= "The feed couldn't be fetched. Its server answered with an error, 404."

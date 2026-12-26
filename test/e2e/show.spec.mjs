@@ -130,13 +130,12 @@ test('a slow load shows rows in its place, and its status only to a screen reade
   await expect(skeleton).toHaveCount(0);
 });
 
-// The bookmark fills in at once, and pulses while the subscription waits,
-// here for the whole feed, which comes without a Range, while the start of
-// the feed shows the page
-test('the bookmark pulses while a subscription works, unless motion is reduced', async ({ page, context }) => {
-  const main = page.getByRole('main');
-  const bookmark = main.locator('button.bookmark');
-  const animation = () => bookmark.locator('svg.icon').evaluate(svg => getComputedStyle(svg).animationName);
+/**
+ * Hold the whole feed's fetch in the `context`, and return the function
+ * that releases it. That fetch comes without a Range, and the start of
+ * the feed still shows the page.
+ */
+async function holdWholeFeed(context) {
   let release;
   const held = new Promise(resolve => { release = resolve; });
   await context.route(url => url.pathname === '/proxy' && url.searchParams.get('url') === feedUrl,
@@ -144,6 +143,32 @@ test('the bookmark pulses while a subscription works, unless motion is reduced',
       if (!route.request().headers().range) await held;
       await route.fallback();
     });
+  return release;
+}
+
+// The count has a line of its own from the start, empty to the eye, so a
+// press on a link under it doesn't lose the link as the count comes
+test('the episodes stay where they are as their count comes', async ({ page, context }) => {
+  const main = page.getByRole('main');
+  const newest = main.getByRole('link', { name: episodes.at(-1).title });
+  const release = await holdWholeFeed(context);
+
+  await page.goto(showPath);
+  await expect(newest).toBeVisible();
+  const before = await newest.boundingBox();
+
+  release();
+  await expect(main.getByText(`${episodes.length} episodes.`, { exact: true })).toBeVisible();
+  expect(await newest.boundingBox(), "the newest episode didn't move as the count came").toEqual(before);
+});
+
+// The bookmark fills in at once, and pulses while the subscription waits,
+// here for the whole feed
+test('the bookmark pulses while a subscription works, unless motion is reduced', async ({ page, context }) => {
+  const main = page.getByRole('main');
+  const bookmark = main.locator('button.bookmark');
+  const animation = () => bookmark.locator('svg.icon').evaluate(svg => getComputedStyle(svg).animationName);
+  const release = await holdWholeFeed(context);
 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto(showPath);
@@ -213,7 +238,7 @@ test('Back returns to where the page was left, with the focus on its heading', a
   await page.goto(showPath);
   const main = page.getByRole('main');
   const link = main.getByRole('link', { name: episodes[0].title });
-  // the count of episodes comes last, and moves the rows down as it shows
+  // the page has its whole feed once it counts the episodes
   await expect(main.getByText('3 episodes.')).toBeVisible();
   await main.evaluate(m => { m.scrollTop = m.scrollHeight; });
   await link.scrollIntoViewIfNeeded();

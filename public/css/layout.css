@@ -463,9 +463,10 @@ search p {
   margin-top: var(--space-2);
 }
 
-/* the search's status line keeps its line while it searches, though only
-   a screen reader hears what it says then (search/ui.cljc) */
-p.searching {
+/* a status line keeps its line while only a screen reader hears what it
+   says (search/ui.cljc, show/ui.cljc) */
+p.searching,
+p.counting {
   min-block-size: 1lh;
 }
 

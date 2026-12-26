@@ -304,9 +304,12 @@
         total                           (or listed-to n)]
     [:section {:aria-labelledby "episodes"}
      [:h2#episodes {:tabindex -1} "Episodes"]
-     (if (= :failed status)
-       (failure state n error "#episodes")
-       [(if (= :loading status) :p.visually-hidden :p) {:role "status"} (status-text status n error)])
+     (case status
+       :failed  (failure state n error "#episodes")
+       ;; a line of its own still, so that what's under it doesn't move once
+       ;; it counts the episodes
+       :loading [:p.counting {:role "status"} [:span.visually-hidden (status-text status n error)]]
+       [:p {:role "status"} (status-text status n error)])
      (when (and (= :loading status) (zero? n))
        skeleton-rows)
      (when (seq rows)
