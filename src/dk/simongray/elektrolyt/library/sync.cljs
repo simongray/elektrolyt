@@ -4,9 +4,9 @@
   at /dav/, when it keeps one.
 
   Each browser is a device. A sync runs as the app starts, when the page
-  is shown again and a few seconds after a change. Nothing syncs while an
-  episode plays, since its position changes every few seconds, so the sync
-  waits for the pause.
+  is shown again, a few seconds after a change, and as the page is hidden
+  with a change that hasn't synced. While an episode plays, its position
+  changes every few seconds, so the syncs are minutes apart.
 
   The feeds don't sync. A show that another device subscribed to arrives
   without its feed, which the refresh after the sync fetches."
@@ -33,18 +33,23 @@
                      :server (webdav/store (str js/location.origin "/dav/")))))
 
 (defn ready?
-  "Whether the library in `state` can sync now: this browser syncs, and
-  nothing plays, in this tab or in another."
-  [{:keys [library player] :as state}]
-  (boolean (and library
-                (devices/syncs? state)
-                (not (player/playing player (player/shown-id player))))))
+  "Whether the library in `state` can sync: it's read, and this browser
+  syncs."
+  [{:keys [library] :as state}]
+  (boolean (and library (devices/syncs? state))))
+
+(defn playing?
+  "Whether an episode plays in `state`, in this tab or in another."
+  [{:keys [player] :as state}]
+  (some? (player/playing player (player/shown-id player))))
 
 (defn next-one
-  "When the library in `state` should sync next, or nil while it can't."
+  "When the library in `state` should sync next, or nil while it can't.
+  While an episode plays, a change waits minutes, the :playing of
+  podcast-clj's default-sync-cadence."
   [{:keys [library] :as state}]
   (when (ready? state)
-    (library/next-sync library)))
+    (library/next-sync library {:playing? (playing? state)})))
 
 (defn due?
   "Whether the library in `state` is due to sync now."
@@ -106,44 +111,38 @@
 (defn sync!
   "A promise of syncing the library in `store` with the listener's other
   devices, or of this tab's sync under way, which resolves to how it
-  went, as finished! has it. It's nil while the library can't sync, which
-  includes while an episode plays, unless the listener `asked?`."
-  ([store]
-   (sync! store false))
-  ([store asked?]
-   (let [state @store]
-     (when (if asked?
-             (and (:library state) (devices/syncs? state))
-             (ready? state))
-       (or @running
-           (do (named! store)
-               (reset! running
-                       (-> (app-library/caught-up! store)
-                           (.then #(app-library/save! store))
-                           (.then #(library/sync! (:library @app-library/known)
-                                                  [(backend (devices/way state))]))
-                           (.then (fn [synced]
-                                    (let [outcome (finished! store synced)]
-                                      (schedule! store)
-                                      (refresh/refresh-if-due! store)
-                                      outcome)))
-                           (.catch (fn [e]
-                                     (tel/log! {:level :error :id :library/sync-failed :error e}
-                                               "The library didn't sync")
-                                     :failed))
-                           (.finally #(reset! running nil))))))))))
+  went, as finished! has it. It's nil while the library can't sync."
+  [store]
+  (let [state @store]
+    (when (ready? state)
+      (or @running
+          (do (named! store)
+              (reset! running
+                      (-> (app-library/caught-up! store)
+                          (.then #(app-library/save! store))
+                          (.then #(library/sync! (:library @app-library/known)
+                                                 [(backend (devices/way state))]))
+                          (.then (fn [synced]
+                                   (let [outcome (finished! store synced)]
+                                     (schedule! store)
+                                     (refresh/refresh-if-due! store)
+                                     outcome)))
+                          (.catch (fn [e]
+                                    (tel/log! {:level :error :id :library/sync-failed :error e}
+                                              "The library didn't sync")
+                                    :failed))
+                          (.finally #(reset! running nil)))))))))
 
 ;; WCAG 2.2, SC 4.1.3 Status Messages. A sync that runs by itself says
 ;; nothing.
 ;; https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html
 (defn asked!
-  "Sync the library in `store` since the listener asked, also while an
-  episode plays, and say how it goes in the status line of the Sync group
-  in Settings."
+  "Sync the library in `store` since the listener asked, and say how it
+  goes in the status line of the Sync group in Settings."
   [store]
   (let [said #(swap! store assoc :settings-status {:group :sync :text (devices/status-text %)})]
     (said :syncing)
-    (.then (js/Promise.resolve (sync! store true)) said)))
+    (.then (js/Promise.resolve (sync! store)) said)))
 
 (defn leave!
   "Stop syncing the library in `store` in this browser, at the listener's
@@ -153,7 +152,7 @@
   [store]
   (let [state @store
         said  #(swap! store assoc :settings-status {:group :sync :text %})]
-    (when (and (:library state) (devices/syncs? state))
+    (when (ready? state)
       (said "Stopping…")
       (-> (js/Promise.resolve @running)
           (.then #(app-library/caught-up! store))
@@ -193,17 +192,37 @@
 (defn changed!
   "Sync the library in `store` if it's due, or else wait until it is, when
   the state went from `old` to `new` with another profile, or with another
-  answer to whether it can sync, e.g. as an episode pauses."
+  answer to whether it can sync or to whether an episode plays, e.g. as it
+  pauses."
   [store old new]
   (when-not (and (identical? (get-in old [:library :profile])
                              (get-in new [:library :profile]))
-                 (= (ready? old) (ready? new)))
+                 (= (ready? old) (ready? new))
+                 (= (playing? old) (playing? new)))
     (sync-if-due! store)))
+
+;; Page Lifecycle API: hidden is the last state that a page can count on,
+;; e.g. before a phone suspends it, so a change doesn't wait there for its
+;; sync to be due. Only a request with fetch's keepalive outlives its
+;; page, and it carries 64 KiB at most, less than the document of a
+;; library in use. So a page that goes at once takes the sync with it,
+;; and the next start makes up for it.
+;; https://developer.chrome.com/docs/web-platform/page-lifecycle-api
+;; https://developer.mozilla.org/en-US/docs/Web/API/RequestInit#keepalive
+(defn hidden!
+  "Sync the library in `store` as the page is hidden, once this tab's sync
+  under way has ended, if the profile changed since the last sync."
+  [store]
+  (.then (js/Promise.resolve @running)
+         #(when (library/unsynced? (:library @store))
+            (sync! store))))
 
 (defn start!
   "Sync the library in `store` now, and from now on whenever the page is
-  shown again and whenever a sync is due."
+  shown again, whenever it's hidden with a change that hasn't synced, and
+  whenever a sync is due."
   [store]
   (runtime/watch! store ::changes (fn [old new] (changed! store old new)))
   (runtime/on-visible! #(sync! store))
+  (runtime/on-hidden! #(hidden! store))
   (sync! store))

@@ -137,8 +137,10 @@ docker run -d -e ELEKTROLYT_NAMES=elektrolyt.pi -v ~/elektrolyt:/app/.cache elek
 Each browser that opens the app is one of your devices. They sync your
 subscriptions, queue, inbox, play progress and most settings through a
 folder on the server, `.cache/sync`: when the app starts, when you come
-back to its page and a few seconds after a change, though never while an
-episode plays. Each device fetches the feeds itself. The server that
+back to its page, a few seconds after a change, and when you leave the
+page before a change has synced. While an episode plays, its position
+changes all the time, so the syncs are five minutes apart. Each device
+fetches the feeds itself. The server that
 `(start!)` and `(listen!)` run keeps a sync folder too, so the browsers on
 your own machine sync with each other.
 

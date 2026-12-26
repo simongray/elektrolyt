@@ -63,14 +63,33 @@
     (is (not (sync/ready? (update state :library
                                   #(:library (operations/applied % [:devices/retire "desktop"] {})))))
         "not once this browser has left")
-    (is (not (sync/ready? (assoc state :player playing)))
-        "not while an episode plays, whose position changes every few seconds")
-    (is (sync/ready? (assoc state :player (assoc-in playing [:media :paused] true)))
-        "but once it pauses")
+    (is (sync/ready? (assoc state :player playing))
+        "also while an episode plays")
     (testing "a library that never synced is due at once"
       (is (sync/due? state))
-      (is (not (sync/due? (assoc state :player playing))))
+      (is (sync/due? (assoc state :player playing)))
       (is (nil? (sync/next-one (assoc state :server {})))))))
+
+(defn played
+  "The state of a browser that synced the library `seconds` ago and then
+  reported a position, with the `media` state of its player's element."
+  [seconds media]
+  (let [lib (device "desktop")
+        at  (js/Date. (- (js/Date.now) (* 1000 seconds)))]
+    {:server  {:sync-folder? true}
+     :player  {:id (id 1) :media media}
+     :library (-> (assoc lib :sync {:at at :clock (:clock (:profile lib)) :failures 0})
+                  (library/step [:progress (id 1) 30 600] {})
+                  :library)}))
+
+(deftest when-the-next-sync-is-due
+  (testing "a change syncs a few seconds later"
+    (is (sync/due? (played 60 {:paused true})))
+    (is (not (sync/due? (played 1 {:paused true})))))
+  (testing "but minutes after the last sync while an episode plays"
+    (is (not (sync/due? (played 60 {:paused false}))))
+    (is (sync/due? (played (inc (:playing library/default-sync-cadence))
+                           {:paused false})))))
 
 (deftest where-the-listener-left-off
   (let [state   {:library (queued (device "desktop") 1)}

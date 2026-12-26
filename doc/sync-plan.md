@@ -28,7 +28,7 @@ you want one.
 
 ## Where it stands
 
-Stages 1 and 2 are built, and the page treats the server's folder as one
+Stages 1 to 3 are built, and the page treats the server's folder as one
 of several [ways to sync](#ways-to-sync). These things differ from the plan
 below:
 
@@ -54,6 +54,23 @@ below:
 - **The devices are rows of the group, not a list of their own.** With a
   list between two sets of rows, Chrome drew none of the first set once
   the list grew, until something else laid the page out.
+- **While an episode plays, the syncs are five minutes apart.** Each one
+  writes the device's whole document, which has about 250 bytes for each
+  episode with a position, e.g. 90 kB for 300 of them. Coming back to the
+  page and Sync now still sync at once. The wait is podcast-clj's rather
+  than the app's: the app tells `library/next-sync` that an episode
+  plays, and a `:sync-cadence` in the library's config would set another
+  wait.
+- **A page that's hidden syncs only when something changed since its last
+  sync,** e.g. a pause that the sync hadn't caught up with, or the
+  position of an episode that plays.
+- **No request outlives its page.** A keepalive request carries 64 KiB at
+  most
+  ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/RequestInit#keepalive)),
+  and the document passes that at 200 to 250 episodes with a position. So
+  closing a tab within seconds of a change still leaves that change to
+  the next start. The small document of [stage 5](#stage-5-playing-elsewhere)
+  would fit, which is where a request that outlives its page belongs.
 
 
 ## Ways to sync
