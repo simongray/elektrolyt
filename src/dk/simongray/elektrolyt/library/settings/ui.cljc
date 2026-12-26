@@ -371,11 +371,16 @@
         kind  (or (:kind way-draft) (:kind way) :none)
         kinds (cond->> (devices/kinds state)
                 (not (get-in state [:server :sync-folder?])) (cons :none))
-        own   (when (= kind (:kind way)) way)]
+        own   (when (= kind (:kind way)) way)
+        named (get-in state [:server :listener])]
     (list
      (setting/row "sync-way"
                   [:label {:for "sync-way"} "Sync through"]
-                  (kind-hints kind)
+                  (if (and named (= :server kind))
+                    (str "The folder that the app's server keeps for " named
+                         ". Each browser that opens the app here as you is "
+                         "one of your devices.")
+                    (kind-hints kind))
                   (controls-ui/select "sync-way" (map (juxt identity kind-names) kinds) kind
                                       [:ways/kind [:event/target-keyword]]
                                       {:aria-describedby (setting/hint-id "sync-way")}))

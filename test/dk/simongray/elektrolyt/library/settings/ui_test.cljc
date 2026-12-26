@@ -67,7 +67,11 @@
       (is (= "none" (chosen (group {:library inbox-test/lib}) "sync-way"))
           "and at nothing on a server that keeps no folder")
       (is (= [[:ways/kind [:event/target-keyword]]]
-             (get-in (by-id (group state) :select "sync-way") [1 :on :change]))))
+             (get-in (by-id (group state) :select "sync-way") [1 :on :change])))
+      (is (re-find #"keeps for alice@example\.com"
+                   (text-of (by-id (group (assoc-in state [:server :listener] "alice@example.com"))
+                                   :p "sync-way-hint")))
+          "by the listener's name, where the server keeps a folder each"))
     (testing "a browser without a way has the choice alone"
       (is (empty? (elements :button (group {:library inbox-test/lib}))))
       (is (nil? (by-id (group {:library inbox-test/lib}) :input "device-name"))))

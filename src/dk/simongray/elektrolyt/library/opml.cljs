@@ -15,6 +15,7 @@
             [dk.simongray.podcast.profile :as profile]
             [dk.simongray.elektrolyt.library :as app-library]
             [dk.simongray.elektrolyt.library.refresh :as refresh]
+            [dk.simongray.elektrolyt.library.scope :as scope]
             [dk.simongray.elektrolyt.runtime :as runtime]
             [dk.simongray.elektrolyt.ui.announcement :as announcement]
             [dk.simongray.elektrolyt.ui.text :as text]
@@ -61,7 +62,7 @@
 (def marks-db
   "The IndexedDB database of the marks of an import that wait for their
   feeds."
-  (indexeddb/store "dk.simongray.elektrolyt.opml"))
+  (indexeddb/store (scope/scoped "dk.simongray.elektrolyt.opml")))
 
 ;; A document per import, so that a second import leaves the marks of the
 ;; first alone

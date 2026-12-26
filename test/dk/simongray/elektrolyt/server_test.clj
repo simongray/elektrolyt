@@ -274,6 +274,60 @@
   (testing "a server without a sync folder has no /dav/"
     (is (= 404 (:status (response-for connector :propfind "/dav/"))))))
 
+(deftest listener-folder-test
+  (is (= "simon@example.com" (server/listener-folder " Simon@Example.com ")))
+  (is (= "a%2f..%2fb" (server/listener-folder "a/../b")) "no way out of the sync folder")
+  (is (= "%2e." (server/listener-folder "..")))
+  (is (= "%c3%a6ble" (server/listener-folder "Æble")) "bytes outside the safe ones, as UTF-8")
+  (is (= "a%25b" (server/listener-folder "a%b")) "so that an encoded name is never another's plain one")
+  (is (nil? (server/listener-folder "  ")))
+  (is (nil? (server/listener-folder nil)))
+  (is (nil? (server/listener-folder (apply str (repeat 201 "a")))) "too long for a file name"))
+
+(deftest a-sync-folder-for-each-listener
+  (let [dir     (.toFile (Files/createTempDirectory "sync" (make-array FileAttribute 0)))
+        serving (server/connector {:port            8400
+                                   :client-dir      "public"
+                                   :sync-dir        (str dir)
+                                   :listener-header "x-listener"})
+        as      (fn [name] {"x-listener" name})
+        info    (fn [headers]
+                  (read-transit (:body (response-for serving :get "/api/server" :headers headers))))
+        store   (fn [name]
+                  (webdav/store (str "http://localhost:8400" (:sync-path (info (as name))))))
+        ;; the proxy in front, which names the listener in each request
+        through (fn [c name]
+                  (let [send (through c)]
+                    #(send (update % :headers merge (as name)))))]
+    (try
+      (testing "the server tells a listener their name and the address of their folder"
+        (let [{:keys [listener sync-path sync-folder?]} (info (as "Alice@example.com"))]
+          (is (true? sync-folder?))
+          (is (= "Alice@example.com" listener))
+          (is (re-matches #"/dav/[0-9a-f]{16}/" sync-path))
+          (is (not= sync-path (:sync-path (info (as "bob@example.com")))))))
+      (testing "and keeps no folder for a request that names nobody"
+        (is (= {:podcastindex? false :sync-folder? false} (info {})))
+        (is (= 403 (:status (response-for serving :propfind "/dav/")))))
+      (testing "each listener's documents are in a folder of their own"
+        (with-redefs [http/send! (through serving "alice@example.com")]
+          (let [dav (store "alice@example.com")]
+            (is (:ok? (store/check! dav)))
+            ((:put dav) "phone.json" "{}" {})
+            (is (= ["phone.json"] (map :name ((:list dav)))))))
+        (with-redefs [http/send! (through serving "bob@example.com")]
+          (is (= [] (map :name ((:list (store "bob@example.com")))))))
+        (is (= "{}" (slurp (io/file dir "alice@example.com" "phone.json")))))
+      (testing "the address of another listener's folder is refused"
+        (let [alices (:sync-path (info (as "alice@example.com")))]
+          (is (= 403 (:status (response-for serving :get (str alices "phone.json")
+                                            :headers (as "bob@example.com")))))
+          (is (= 403 (:status (response-for serving :get (str alices "phone.json")))))
+          (is (= 200 (:status (response-for serving :get (str alices "phone.json")
+                                            :headers (as "alice@example.com")))))))
+      (finally
+        (run! io/delete-file (reverse (file-seq dir)))))))
+
 (deftest settings-test
   (testing "a listener's own server has a release of the app and a sync folder"
     (is (= {:client-dir "target/release" :release? true :sync-dir ".cache/sync" :names #{}}
@@ -284,9 +338,12 @@
                                           "ELEKTROLYT_PORT"  "8401"
                                           "ELEKTROLYT_HOST"  "0.0.0.0"})
                         [:names :port :host]))))
+  (testing "and the header that names the listener"
+    (is (= "Tailscale-User-Login"
+           (:listener-header (server/settings {"ELEKTROLYT_LISTENER_HEADER" "Tailscale-User-Login"})))))
   (testing "a blank variable counts as none"
     (is (= (server/settings {})
-           (server/settings {"ELEKTROLYT_NAMES" " " "ELEKTROLYT_PORT" ""}))))
+           (server/settings {"ELEKTROLYT_NAMES" " " "ELEKTROLYT_PORT" "" "ELEKTROLYT_LISTENER_HEADER" " "}))))
   (testing "and a port that isn't a number throws"
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"ELEKTROLYT_PORT is not a port number"
                           (server/settings {"ELEKTROLYT_PORT" "eighty"})))))

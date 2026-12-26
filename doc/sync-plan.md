@@ -28,7 +28,7 @@ you want one.
 
 ## Where it stands
 
-Stages 1 to 7 and 10 are built, so the server's folder is one of
+Stages 1 to 8 and 10 are built, so the server's folder is one of
 several [ways to sync](#ways-to-sync) that a browser can choose. These
 things differ from the plan below:
 
@@ -126,6 +126,17 @@ things differ from the plan below:
   when a device lacks the passphrase or has another one.
 - **A sealed folder has no subscription list,** since the list would give
   away what the passphrase hides. Sealing removes the one that's there.
+- **Listeners are told apart by a header alone,** which a proxy in front
+  sets, e.g. Tailscale Serve. The server has no login of its own, and
+  [the public server proposal](public-server-proposal.md) stays a
+  proposal.
+- **Each listener's folder has an address of its own,** which the page
+  gets from the server. A page that still holds one listener's library is
+  refused at another's folder, e.g. a tab left open while someone else
+  logged in at the proxy.
+- **A browser keeps a library for each listener.** The first one keeps
+  the library that was there, and the page loads again when the server
+  names another.
 - **Sealing needs HTTPS or localhost,** where a browser has its
   encryption. Over plain HTTP, as on the Pi's own name, Settings doesn't
   offer it.

@@ -19,14 +19,16 @@
             [dk.simongray.elektrolyt.library :as app-library]
             [dk.simongray.elektrolyt.library.devices :as devices]
             [dk.simongray.elektrolyt.library.refresh :as refresh]
+            [dk.simongray.elektrolyt.library.scope :as scope]
             [dk.simongray.elektrolyt.library.sync :as sync]
             [dk.simongray.elektrolyt.runtime :as runtime]
             [dk.simongray.elektrolyt.runtime.kept :as kept]
             [taoensso.telemere :as tel]))
 
 (def way-key
-  "The key that the browser saves its way of syncing under."
-  "sync-way")
+  "The key that the browser saves its way of syncing under, for the
+  library in use."
+  (scope/scoped "sync-way"))
 
 (def channel-name
   "The name of the BroadcastChannel where a tab announces that the

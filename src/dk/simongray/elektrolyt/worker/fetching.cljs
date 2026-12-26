@@ -26,6 +26,7 @@
             [dk.simongray.podcast.feed :as feed]
             [dk.simongray.podcast.feed.discovery :as discovery]
             [dk.simongray.elektrolyt.library.options :as library-options]
+            [dk.simongray.elektrolyt.library.scope :as scope]
             [dk.simongray.elektrolyt.runtime.perf :as perf]
             [dk.simongray.elektrolyt.search.drpodcast :as drpodcast]))
 
@@ -278,7 +279,8 @@
   client rejects the pending requests, terminates the worker and calls
   `on-failed`."
   [url on-failed]
-  (let [worker  (js/Worker. url)
+  (let [;; the worker reads the scope of the library in use from its name
+        worker  (js/Worker. url #js {:name scope/current})
         pending (atom {})
         started (atom false)
         settle! (fn [id f]

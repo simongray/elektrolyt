@@ -17,6 +17,7 @@
             [dk.simongray.elektrolyt.library.queue :as queue]
             [dk.simongray.elektrolyt.library.refresh :as refresh]
             [dk.simongray.elektrolyt.library.saves :as saves]
+            [dk.simongray.elektrolyt.library.scope :as scope]
             [dk.simongray.elektrolyt.library.settings :as settings]
             [dk.simongray.elektrolyt.library.shows :as shows]
             [dk.simongray.elektrolyt.library.sync :as sync]
@@ -610,16 +611,29 @@
       (.catch #(tel/log! {:level :error :id :library/restore-failed :error %}
                          "The library didn't restore"))))
 
+;; A server that tells its listeners apart names the one who asks. If
+;; that isn't the listener whose library this page has loaded, e.g. after
+;; someone else logged in at the proxy, the page loads again with theirs.
+;; Until then it must not sync, so the server's folder is left out.
 (defn load-server-info!
   "Read what the app's server offers into :server in the store, e.g.
-  whether it signs requests to the Podcast Index. The promise that it
-  returns settles either way."
+  whether it signs requests to the Podcast Index. If the server names
+  another listener than the one whose library is loaded, load the page
+  again. The promise that it returns settles either way."
   []
   (-> (js/fetch "/api/server")
       (.then #(.text %))
       (.then (fn [text]
-               (nxr/dispatch store {} [[:store/assoc :server
-                                        (transit/read (transit/reader :json) text)]])))
+               (let [offers (transit/read (transit/reader :json) text)
+                     moved  (scope/switched! (:listener offers))]
+                 (nxr/dispatch store {} [[:store/assoc :server
+                                          (cond-> offers
+                                            moved (dissoc :sync-folder? :sync-path))]])
+                 (case moved
+                   :reload (.reload js/location)
+                   :stuck  (tel/log! {:level :error :id :server/listener-not-stored}
+                                     "The browser couldn't store that another listener uses it")
+                   nil))))
       (.catch #(tel/log! {:level :error :id :server/info-failed :error %}
                          "The server didn't say what it offers"))))
 

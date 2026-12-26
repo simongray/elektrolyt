@@ -19,7 +19,8 @@
 
   The kinds are:
 
-  - :server, the sync folder of the app's server
+  - :server, the sync folder of the app's server, with its :path where
+    the server keeps a folder for each listener
   - :folder, a folder on this computer that the listener picked, with its
     :handle, its :name and the browser's :permission for it
   - :webdav, a WebDAV folder on another server, with its :url, and a
@@ -30,10 +31,15 @@
   The map also holds what the listener entered for the other kinds, so
   that switching back to a kind needs nothing entered again."
   [{chosen :way :as state}]
-  (let [kind (:kind chosen)]
+  (let [kind (:kind chosen)
+        path (get-in state [:server :sync-path])]
     (cond
-      (and kind (not= :server kind))         chosen
-      (get-in state [:server :sync-folder?]) (assoc chosen :kind :server))))
+      (and kind (not= :server kind))
+      chosen
+
+      (get-in state [:server :sync-folder?])
+      (cond-> (assoc chosen :kind :server)
+        path (assoc :path path)))))
 
 (defn kinds
   "The kinds that the listener can choose between in `state`, in the order

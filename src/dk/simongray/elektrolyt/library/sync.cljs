@@ -65,9 +65,9 @@
 (defn plain-store
   "The document store for `way`, a map from devices/way, which reads and
   writes the documents as they are, sealed or not."
-  [{:keys [kind url username password handle] :as way}]
+  [{:keys [kind path url username password handle] :as way}]
   (case kind
-    :server (webdav/store (str js/location.origin "/dav/"))
+    :server (webdav/store (str js/location.origin (or path "/dav/")))
     :webdav (webdav/store url (if username
                                 {:credentials {:username username :password password}}
                                 {}))
@@ -114,15 +114,17 @@
 ;; Each backend's sync cursor is saved under the backend's name, which
 ;; defaults to the store's name. A WebDAV store is named after its host,
 ;; and the app's own server can be that host too, so a WebDAV backend is
-;; named after its whole address instead.
+;; named after its whole address instead. So is the folder that the
+;; server keeps for one of several listeners.
 (defn backend
   "The sync backend for `way`, a map from devices/way. It also keeps
   subscriptions.opml next to the profiles, unless the way seals its
   documents."
-  [{:keys [kind url passphrase] :as way}]
+  [{:keys [kind path url passphrase] :as way}]
   (library/backend (document-store way)
                    (cond-> {:opml? (nil? passphrase)}
-                     (= :webdav kind) (assoc :name (str "WebDAV " url)))))
+                     (= :webdav kind) (assoc :name (str "WebDAV " url))
+                     path             (assoc :name (str js/location.host path)))))
 
 ;; The encrypting store checks a passphrase only when it opens a document,
 ;; and a sync reports a sealed document that it can't open in words meant

@@ -51,6 +51,9 @@
       (is (nil? (devices/way {:way (dissoc webdav :kind)}))))
     (is (= {:kind :server :passphrase "p"} (devices/way (assoc server :way {:passphrase "p"})))
         "a passphrase alone seals the server's folder")
+    (is (= {:kind :server :path "/dav/0123456789abcdef/"}
+           (devices/way (assoc-in server [:server :sync-path] "/dav/0123456789abcdef/")))
+        "at the address of this listener's folder, where the server keeps one each")
     (testing "the kinds on offer, by what the server keeps and the browser can do"
       (is (= [:server :folder :webdav :files] (devices/kinds (assoc server :can-pick? true))))
       (is (= [:webdav :files] (devices/kinds {}))))

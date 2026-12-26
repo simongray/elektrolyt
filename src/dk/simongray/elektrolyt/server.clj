@@ -58,6 +58,46 @@
                                   host ".")]
                  (assoc context :response (refused message)))))}))
 
+;; Tailscale Serve names the tailnet's user in Tailscale-User-Login, and
+;; removes that header from a request that already has it. A reverse proxy
+;; with a login of its own can name its user in a header the same way.
+;; The value becomes a folder's name, so every byte that could mean
+;; something in a path is encoded.
+;; https://tailscale.com/kb/1312/serve#identity-headers
+(defn listener-folder
+  "The name of the sync folder of the listener `s`, the name that the
+  proxy's header gave, or nil if `s` is blank or too long for a file
+  name. It's `s` in lower case with every byte but a-z, 0-9, @, ., _ and
+  - percent-encoded, and a leading dot encoded too, so that two listeners
+  never share a folder and no name leads out of the sync folder."
+  [s]
+  (when-let [s (some-> s str/trim str/lower-case not-empty)]
+    (let [encoded (->> (.getBytes ^String s "UTF-8")
+                       (map (fn [b]
+                              (let [c (char (bit-and b 0xff))]
+                                (if (re-matches #"[a-z0-9@._-]" (str c))
+                                  c
+                                  (format "%%%02x" (bit-and b 0xff))))))
+                       (apply str))
+          encoded (str/replace encoded #"^\." "%2e")]
+      (when (<= (count encoded) 200)
+        encoded))))
+
+;; A page that still holds one listener's library must not sync it into
+;; another's folder, e.g. a tab left open while someone else logged in at
+;; the proxy. So each listener's folder has an address of its own, which
+;; the page gets from /api/server, and a request for another listener's
+;; address is refused. The address has a hash, so that no name is in it.
+(defn folder-token
+  "The part of the address of the sync folder named `folder` that tells
+  it from the other listeners': the start of the SHA-256 of the name, in
+  hex."
+  [folder]
+  (-> (MessageDigest/getInstance "SHA-256")
+      (.digest (.getBytes ^String folder "UTF-8"))
+      (->> (.formatHex (HexFormat/of)))
+      (subs 0 16)))
+
 ;; Tailscale Serve removes a Tailscale-Funnel-Request header that a client
 ;; sends and sets its own on the requests that come through Funnel
 ;; https://tailscale.com/kb/1312/serve
@@ -91,7 +131,8 @@
   "An interceptor that rewrites a path that ends in a slash to its
   folder's index.html, so that the content type comes from the file name.
   It rewrites /dav/, the sync folder, to /dav instead, since the router
-  doesn't match a trailing slash."
+  doesn't match a trailing slash, and leaves a listener's folder below
+  /dav/ as it is."
   (interceptor/interceptor
    {:name  ::folders
     :enter (fn [context]
@@ -100,6 +141,9 @@
                        (cond
                          (= "/dav/" uri)
                          (assoc request :uri "/dav" :path-info "/dav")
+
+                         (str/starts-with? uri "/dav/")
+                         request
 
                          (str/ends-with? uri "/")
                          (let [index (str uri "index.html")]
@@ -321,32 +365,67 @@
     (transit/write (transit/writer out :json) x)
     (.toString out "UTF-8")))
 
+(defn listener
+  "The listener who sent `request`, by the value of the header
+  `listener-header`, as a map of the :name that the proxy gave, the :folder
+  of their documents and the :path of that folder's address. It's nil
+  without the header or with a name that makes no folder."
+  [request listener-header]
+  (let [name (some-> (get-in request [:headers listener-header]) str/trim)]
+    (when-let [folder (listener-folder name)]
+      {:name   name
+       :folder folder
+       :path   (str "/dav/" (folder-token folder) "/")})))
+
 (defn server-info
   "The handler of what the server offers the app, as transit, given the
-  Podcast Index credentials `podcastindex` and the sync folder `sync-dir`,
-  each of which can be nil.
+  Podcast Index credentials `podcastindex`, the sync folder `sync-dir` and
+  the header `listener-header` that names the listener, each of which can
+  be nil.
 
   - :podcastindex?, whether it can sign requests to the Podcast Index
-  - :sync-folder?, whether it keeps a sync folder"
-  [podcastindex sync-dir]
-  (let [body (transit-json {:podcastindex? (some? podcastindex)
-                            :sync-folder?  (some? sync-dir)})]
-    (fn [_]
+  - :sync-folder?, whether it keeps a sync folder for whoever asks
+  - :listener and :sync-path, the listener's name and the address of
+    their sync folder, where the server tells its listeners apart"
+  [podcastindex sync-dir listener-header]
+  (fn [request]
+    (let [{:keys [name path]} (when listener-header
+                                (listener request listener-header))]
       {:status  200
-       :headers {"Content-Type" "application/transit+json"}
-       :body    body})))
+       ;; never one listener's answer for another
+       :headers {"Content-Type"  "application/transit+json"
+                 "Cache-Control" "no-store"}
+       :body    (transit-json
+                 (cond-> {:podcastindex? (some? podcastindex)
+                          :sync-folder?  (boolean (and sync-dir
+                                                       (or name (not listener-header))))}
+                   (and sync-dir name) (assoc :listener name :sync-path path)))})))
+
+(defn sync-folders
+  "The WebDAV handler of the sync folders in `sync-dir`, one for each
+  listener that the header `listener-header` names. A listener's folder is
+  served at the address that server-info gives them. A request without
+  the header, or for another listener's address, is refused."
+  [sync-dir listener-header]
+  (fn [{:keys [uri] :as request}]
+    (let [{:keys [folder path]} (listener request listener-header)]
+      (if (and path (str/starts-with? (str uri "/") path))
+        ((webdav-server/handler (folder/store (str (io/file sync-dir folder))) path)
+         request)
+        (refused "The server doesn't know whose sync folder that is.")))))
 
 (defn routes
   "The routes of the proxy, the thumbnails of artwork and /api/server,
   with the Podcast Index credentials `podcastindex`, or nil, and the
   thumbnails kept in `artwork-dir`. With a `sync-dir`, the routes of /dav/
-  serve that folder's documents over WebDAV as well.
+  serve that folder's documents over WebDAV as well, or with a
+  `listener-header`, a folder inside it for each listener.
 
   The proxy holds up to four bodies of 32 MB at once, and the thumbnails'
   handler four artworks of up to 20 MB, of which it decodes two, each into
   some 20 MB more. That's about 250 MB in all, so they fit in a heap of
   320 MB."
-  [podcastindex artwork-dir sync-dir]
+  [podcastindex artwork-dir sync-dir listener-header]
   (let [send       (if podcastindex
                      (podcastindex/sender podcastindex {:send client/send!})
                      client/send!)
@@ -357,10 +436,13 @@
         ;; no at-most, which would hold up the cached thumbnails too, since
         ;; the handler limits its own jobs
         thumbnails (artwork/handler {:cache-dir artwork-dir})
-        dav        (some-> sync-dir folder/store (webdav-server/handler "/dav/"))]
+        dav        (cond
+                     (nil? sync-dir) nil
+                     listener-header (sync-folders sync-dir listener-header)
+                     :else           (webdav-server/handler (folder/store sync-dir) "/dav/"))]
     (cond-> #{["/proxy" :any proxy :route-name ::proxy]
               ["/artwork" :any thumbnails :route-name ::artwork]
-              ["/api/server" :get (server-info podcastindex sync-dir)
+              ["/api/server" :get (server-info podcastindex sync-dir listener-header)
                :route-name ::server-info]}
       dav (conj ["/dav" :any dav :route-name ::sync-folder]
                 ["/dav/*path" :any dav :route-name ::sync-document]))))
@@ -379,8 +461,11 @@
   - :artwork-dir, the folder of the thumbnails of artwork, or nil to keep
     none
   - :sync-dir, the folder that the listener's devices sync through, or nil
-    to offer no sync"
-  [{:keys [host port names client-dir release? podcastindex artwork-dir sync-dir]
+    to offer no sync
+  - :listener-header, the header in which a proxy in front names the
+    listener, in lower case, or nil for one listener"
+  [{:keys [host port names client-dir release? podcastindex artwork-dir sync-dir
+           listener-header]
     :as   settings}]
   (let [policy {:object-src "'none'"
                 :script-src (if release? "'self'" "'self' 'unsafe-eval'")}]
@@ -398,7 +483,7 @@
            same-origin-writes
            (index-fallback client-dir)
            folders])
-        (conn/with-routes (routes podcastindex artwork-dir sync-dir)
+        (conn/with-routes (routes podcastindex artwork-dir sync-dir listener-header)
                           (client-routes client-dir))
         (jetty/create-connector nil))))
 
@@ -423,34 +508,44 @@
   - :artwork-dir, the folder of the thumbnails of artwork, .cache/artwork
     by default
   - :sync-dir, the folder that the listener's devices sync through, none
-    by default"
+    by default
+  - :listener-header, the header in which a proxy in front of the server
+    names the listener, e.g. \"tailscale-user-login\" behind Tailscale
+    Serve. Each listener then gets a sync folder of their own. Pass it
+    only where every request comes through that proxy, since anyone else
+    could send the header themselves"
   ([]
    (start! {}))
-  ([{:keys [host port names client-dir release? secrets artwork-dir sync-dir]
+  ([{:keys [host port names client-dir release? secrets artwork-dir sync-dir
+            listener-header]
      :or   {port        8400
             client-dir  "public"
             secrets     (System/getenv "PODCAST_APP_SECRETS")
             artwork-dir ".cache/artwork"}}]
    (when-not @server
-     (let [podcastindex (podcastindex-credentials secrets)]
-       (reset! server (conn/start! (connector {:host         host
-                                               :port         port
-                                               :names        names
-                                               :client-dir   client-dir
-                                               :release?     release?
-                                               :podcastindex podcastindex
-                                               :artwork-dir  artwork-dir
-                                               :sync-dir     sync-dir})))
+     (let [podcastindex    (podcastindex-credentials secrets)
+           listener-header (some-> listener-header str/lower-case)]
+       (reset! server (conn/start! (connector {:host            host
+                                               :port            port
+                                               :names           names
+                                               :client-dir      client-dir
+                                               :release?        release?
+                                               :podcastindex    podcastindex
+                                               :artwork-dir     artwork-dir
+                                               :sync-dir        sync-dir
+                                               :listener-header listener-header})))
        (tel/log! {:level :info :id :server/started
-                  :data  {:port          port
-                          :names         names
-                          :release?      (boolean release?)
-                          :podcastindex? (some? podcastindex)
-                          :sync-folder?  (some? sync-dir)}}
+                  :data  {:port            port
+                          :names           names
+                          :release?        (boolean release?)
+                          :podcastindex?   (some? podcastindex)
+                          :sync-folder?    (some? sync-dir)
+                          :listener-header listener-header}}
                  (str "The app is on http://localhost:" port "/"
                       (when release? ", as a release build")
                       (when podcastindex ", with the Podcast Index")
-                      (when sync-dir ", with a sync folder")))))
+                      (when sync-dir ", with a sync folder")
+                      (when (and sync-dir listener-header) " for each listener")))))
    @server))
 
 (defn stop!
@@ -469,11 +564,14 @@
   - ELEKTROLYT_NAMES, the names that the server answers to besides
     localhost, separated by commas, e.g. the machine's name on a tailnet
   - ELEKTROLYT_PORT, its port, 8400 by default
-  - ELEKTROLYT_HOST, the address that it listens on, localhost by default"
+  - ELEKTROLYT_HOST, the address that it listens on, localhost by default
+  - ELEKTROLYT_LISTENER_HEADER, the header in which a proxy in front
+    names the listener, e.g. Tailscale-User-Login, for a sync folder each"
   [env]
-  (let [given #(some-> (get env %) str/trim not-empty)
-        host  (given "ELEKTROLYT_HOST")
-        port  (given "ELEKTROLYT_PORT")]
+  (let [given  #(some-> (get env %) str/trim not-empty)
+        host   (given "ELEKTROLYT_HOST")
+        port   (given "ELEKTROLYT_PORT")
+        header (given "ELEKTROLYT_LISTENER_HEADER")]
     (when (and port (not (re-matches #"\d{1,5}" port)))
       (throw (ex-info "ELEKTROLYT_PORT is not a port number" {:port port})))
     (cond-> {:client-dir "target/release"
@@ -482,8 +580,9 @@
              :names      (into #{}
                                (comp (map str/trim) (remove str/blank?))
                                (some-> (given "ELEKTROLYT_NAMES") (str/split #",")))}
-      host (assoc :host host)
-      port (assoc :port (parse-long port)))))
+      host   (assoc :host host)
+      port   (assoc :port (parse-long port))
+      header (assoc :listener-header header))))
 
 (defn -main
   "Start the server from the command line with the settings in the

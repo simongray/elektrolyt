@@ -21,14 +21,15 @@
             [dk.simongray.elektrolyt.library.operations :as operations]
             [dk.simongray.elektrolyt.library.options :as library-options]
             [dk.simongray.elektrolyt.library.saves :as saves]
+            [dk.simongray.elektrolyt.library.scope :as scope]
             [dk.simongray.elektrolyt.runtime :as runtime]
             [dk.simongray.elektrolyt.runtime.perf :as perf]
             [dk.simongray.elektrolyt.worker.fetching :as fetching]
             [taoensso.telemere :as tel]))
 
 (def device-key
-  "The localStorage key of this browser's device id."
-  "dk.simongray.elektrolyt.device")
+  "The localStorage key of the device id of the library in use."
+  (scope/scoped "dk.simongray.elektrolyt.device"))
 
 (def channel-name
   "The name of the BroadcastChannel that carries each version of the

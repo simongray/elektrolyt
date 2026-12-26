@@ -107,6 +107,15 @@ something in front that only your own network reaches. Set
   tailscale serve --bg --https=8443 http://127.0.0.1:8400
   ```
 
+Several listeners can share the server when the proxy in front names each
+of them in a header, as Tailscale Serve does with `Tailscale-User-Login`.
+Name the header in `ELEKTROLYT_LISTENER_HEADER`. Each listener then syncs
+through a folder of their own inside the sync folder, named after them,
+and a browser that two of them use keeps a library for each. The server
+trusts the header, so every request has to come through the proxy: leave
+the server on localhost, which is its default. A request without the
+header gets no sync folder.
+
 On a machine that runs its services in Docker, build the server and a
 release of the app into an image instead, which takes neither Java nor
 Node on the machine:

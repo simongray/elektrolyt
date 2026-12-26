@@ -6,7 +6,8 @@
   which would bring the page's runtime into the worker."
   (:require [dk.simongray.like-minded.store.indexeddb :as indexeddb]
             [dk.simongray.like-minded.transit :as transit]
-            [dk.simongray.wary-fetch.proxy :as proxy]))
+            [dk.simongray.wary-fetch.proxy :as proxy]
+            [dk.simongray.elektrolyt.library.scope :as scope]))
 
 (def send
   "The function that sends the library's requests through the proxy on the
@@ -14,8 +15,8 @@
   (proxy/sender "/proxy"))
 
 (def store
-  "The library's IndexedDB database."
-  (indexeddb/store "dk.simongray.elektrolyt.library"))
+  "The IndexedDB database of the library in use."
+  (indexeddb/store (scope/scoped "dk.simongray.elektrolyt.library")))
 
 ;; The app offers no choice of where new episodes go, so they all go to the
 ;; inbox. A show's own choice from an earlier version or another app stays
