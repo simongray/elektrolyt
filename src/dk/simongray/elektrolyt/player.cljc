@@ -16,8 +16,8 @@
     :not-allowed}
   - :buffering?, whether it has waited for data for half a second
   - :started, the time in milliseconds at which its element began to play
-  - :elsewhere, the media state that the tab or device that plays told
-    last, and :now, the time in milliseconds of the clock that moves its
+  - :elsewhere, the last media state from the tab or device that plays,
+    and :now, the time in milliseconds of the clock that moves its
     position on"
   (:require #?(:clj [clojure.edn :as edn] :cljs [cljs.reader :as edn])
             [clojure.string :as str]
@@ -97,11 +97,11 @@
   other tabs."
   [:paused :ended :current-time :duration :playback-rate :volume :muted :status])
 
-;; Of two devices that play, the one that began last plays on
-;; (playback/newest), and the other's clock can be ahead of this one's
+;; When two devices play, the one that began last plays on
+;; (playback/newest). The other device's clock can be ahead of this one's.
 (defn start
-  "The time in milliseconds at which the element of the `player` counts as
-  beginning to play at `now`: now, or just after the start of the
+  "The time in milliseconds that counts as the start when the `player`
+  begins to play at `now`. That's now, or just after the start of the
   playback that it takes over, e.g. from a device whose clock is ahead."
   [{:keys [elsewhere] :as player} now]
   (max now (inc (:started elsewhere 0))))
@@ -109,19 +109,21 @@
 ;; HTML leaves an element that failed unpaused, e.g. at a dead file or a
 ;; network failure, but it doesn't play
 (defn told
-  "The media state that the tab `tab` posts to the others: the told-keys
-  of its element's `media` state, with the episode of the `player` and
-  when its element began to play, the tab, and `now` in milliseconds as
-  both :at and :changed. An element that failed counts as paused."
+  "The media state that the tab `tab` posts to the others at `now`, from
+  its element's `media` state and its `player`.
+
+  It holds the told-keys of the media state, the player's :id and
+  :started, the tab, and now in milliseconds as both :at and :changed. An
+  element that failed counts as paused."
   [media {:keys [id started] :as player} tab now]
   (cond-> (assoc (select-keys media told-keys) :id id :tab tab :at now :changed now)
     started        (assoc :started started)
     (:error media) (assoc :paused true)))
 
 (def document-extension
-  "The end of the name of the document in which a device tells the
-  listener's other devices what it plays. The document lies beside those
-  of a sync, which passes it over, since its name doesn't end like theirs."
+  "The extension of the document in which a device tells the listener's
+  other devices what it plays. The document sits among those of a sync,
+  and a sync skips it because of the extension."
   ".playing")
 
 (defn document-name
@@ -131,15 +133,15 @@
   (str device document-extension))
 
 (defn document
-  "The body of the document that tells the listener's other devices of
-  the media state `told`, which they read every `seconds` while it plays."
+  "The body of the document that holds the media state `told` for the
+  listener's other devices, which read it every `seconds` while it plays."
   [told seconds]
   (pr-str (assoc told :heartbeat-ms (* 1000 seconds))))
 
 (defn from-document
-  "The media state in the `body` of the document `name`, which another
-  device told, with that :device, or nil for anything else, e.g. a
-  document of a sync."
+  "The media state that another device wrote in the `body` of the document
+  `name`, with the device as :device, or nil for anything else, e.g. one
+  of a sync's documents."
   [name body]
   (when (and (string? body) (str/ends-with? name document-extension))
     (let [state (try (edn/read-string body)
@@ -147,14 +149,15 @@
       (when (and (map? state) (vector? (:id state)) (number? (:at state)))
         (assoc state :device (subs name 0 (- (count name) (count document-extension))))))))
 
-;; A device's document stays where the device stopped, e.g. since
-;; yesterday, and the profile knows better where the listener left off. So
-;; a device that doesn't play is news only when it's the one that played.
+;; A device's document stays as it was when the device stopped, e.g.
+;; yesterday, and the profile is the better record of where the listener
+;; left off. So a device that stopped counts only when it's the one that
+;; played.
 (defn heard
   "The newer at `now` of the media state `kept` from elsewhere and the one
   just `told`. That's the told one, unless the kept one is from a
   different tab and counts as newer, e.g. one that plays while the told
-  one paused because its tab lost the play lock. It's the kept one too
+  one paused because its tab lost the play lock. The kept one also stays
   when the told one is from another device that doesn't play."
   [kept told now]
   (let [other? (not= (:tab kept) (:tab told))]
@@ -177,7 +180,7 @@
 
 ;; This tab's commands reach another tab at once, over the player's
 ;; channel. They'd reach another device only when it next reads this
-;; one's document, seconds later, so this tab sends it none.
+;; device's document, seconds later, so this tab sends a device none.
 (defn another-device
   "The media state of another of the listener's devices in the `player`
   while that device plays, or else nil."
@@ -193,10 +196,10 @@
   (:id (or (elsewhere player) player)))
 
 (defn shown-media
-  "The media state that the `player` shows: the one elsewhere while it
-  plays, moved on to the player's :now and to the whole second, or else
-  this tab's element's. The volume is this device's own also while
-  another device plays."
+  "The media state that the `player` shows: the one from elsewhere while
+  that plays, moved on to the player's :now and to the whole second, or
+  else this tab's element's. While another device plays, the volume is
+  still this device's own."
   [{:keys [media now] :as player}]
   (if-let [there (elsewhere player)]
     (cond-> (assoc (select-keys there told-keys)
@@ -207,7 +210,7 @@
 ;; Every Play or Pause button uses this, so that a page's button, the
 ;; player's and its status line agree while another tab plays. An element
 ;; that failed doesn't play, though HTML leaves it unpaused. An episode
-;; that another device plays has Play, which takes it over.
+;; that another device plays gets a Play button that takes it over.
 (defn playing
   "Where the `player` has the episode `id` playing: :here, :elsewhere in
   another tab, or nil."
@@ -229,8 +232,8 @@
 
 (defn taken-over?
   "Whether the playback `there`, in another tab or on another device,
-  takes over at `now` from the `player`, whose element plays: it plays
-  too, and it began later."
+  takes over from the `player` at `now`. It does when the player's
+  element plays and the playback there began later."
   [{:keys [started] :as player} there now]
   (boolean (and (here player)
                 (not= ::here (:tab (playback/newest [{:tab ::here :paused false :at now :started started}
@@ -245,9 +248,11 @@
 
 (defn told-anew?
   "Whether this tab tells the listener's other devices of its playback at
-  once as its player goes from `old` to `new`: as its element begins to
-  play an episode or stops, and while it plays, at another rate and the
-  end of a seek. Otherwise they hear of it every few seconds."
+  once as its player goes from `old` to `new`.
+
+  It does when its element begins to play an episode or stops and, while
+  it plays, when its rate changes or a seek ends. Otherwise it tells them
+  every few seconds."
   [old new]
   (let [rate     (comp :playback-rate :media)
         seeking? (comp :seeking :media)]
@@ -466,17 +471,17 @@
 ;; shows where
 ;; https://www.w3.org/TR/remote-playback/
 (defn place-text
-  "Where the `player` shows its episode playing, while that's another of
-  the listener's devices, by the `name` of the device, e.g. \"Playing on
-  iPhone\", or nil."
+  "The text that says where the episode of the `player` plays, e.g.
+  \"Playing on iPhone\" for a device of that `name`, or nil unless another
+  of the listener's devices plays it."
   [player name]
   (when (another-device player)
     (str "Playing on " (or name "another device"))))
 
 (defn status-text
-  "The text of the status line of the `player`: the `place` where its
-  episode plays, as place-text has it, that another tab plays, why it
-  doesn't play or that it waits for data, or nil."
+  "The text of the status line of the `player`: the `place` from
+  place-text, if any, or else that another tab plays, why it doesn't play
+  or that it waits for data, or nil."
   [{:keys [media answer buffering?] :as player} place]
   (cond
     place

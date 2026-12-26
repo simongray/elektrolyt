@@ -260,9 +260,9 @@
         (is (zero? @paused)))
       (let [plays (store {:started (js/Date.now)})]
         (audio/told! plays phone)
-        (is (zero? @paused) "and leaves an element that began to play after it alone")
+        (is (zero? @paused) "and leaves alone an element that began to play after it")
         (audio/told! plays later)
-        (is (= 1 @paused) "but pauses one that it took over from, by beginning later")
+        (is (= 1 @paused) "but pauses one that began to play before it")
         (audio/told! plays (assoc later :id ["elsewhere" "gone"]))
         (is (= 2 @paused) "also with an episode that the library doesn't have yet")))))
 

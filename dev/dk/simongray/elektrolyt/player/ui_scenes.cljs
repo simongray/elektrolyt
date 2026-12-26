@@ -79,8 +79,8 @@
 
 (defscene playing-on-another-device
   "The playback of another of the listener's devices, 15 minutes in, which
-  this device's player shows, with Play here to take it over. No command
-  reaches a device, so the rest only shows what it is there."
+  this device's player shows, with Play here to take it over. A device
+  gets no commands, so the other controls only show their state there."
   (ui/page (-> (playing {:media     (assoc media :paused true)
                          :elsewhere (assoc media :id id :tab "other" :device "phone" :at 0 :changed 0
                                            :current-time 900)

@@ -30,7 +30,7 @@
   (or (System/getenv "PODCAST_APP_SECRETS") "../secrets.edn"))
 
 (def sync-dir
-  "The folder of the documents that this machine's browsers sync through."
+  "The folder that this machine's browsers sync through."
   ".cache/sync")
 
 (defn start!

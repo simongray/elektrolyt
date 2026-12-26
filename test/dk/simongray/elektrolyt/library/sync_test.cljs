@@ -31,8 +31,8 @@
   (library/update-profile lib profile.queue/enqueue (id i)))
 
 (defn synced
-  "The library `lib` as a sync leaves it that read the library `other` of
-  another device: with the two profiles merged."
+  "The library `lib` after a sync that read the library `other` of another
+  device, i.e. with the two profiles merged."
   [lib other]
   (update lib :profile profile/merge (:profile other)))
 

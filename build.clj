@@ -4,8 +4,9 @@
 
       clojure -T:build server   ; target/elektrolyt.jar
 
-  Run the jar where a release of the app is in target/release, and name
-  the server's namespace, since the jar's main class is clojure.main:
+  Run the jar from a folder with a release of the app in target/release,
+  and name the server's namespace, since the jar's main class is
+  clojure.main:
 
       java -jar target/elektrolyt.jar -m dk.simongray.elektrolyt.server"
   (:require [clojure.tools.build.api :as b]))

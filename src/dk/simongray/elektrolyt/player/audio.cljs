@@ -11,8 +11,8 @@
   One tab's element plays at a time. That tab posts its media state to the
   other tabs and runs the commands they send. When it pauses, the others
   move their paused elements to where it stopped, so that Play in any tab
-  goes on from there. What another of the listener's devices plays comes
-  the same way, from library.sync, but no command reaches a device."
+  goes on from there. What another of the listener's devices plays arrives
+  the same way, through library.sync, but a device gets no commands."
   (:require [clojure.string :as str]
             [dk.simongray.play-nice.media :as media]
             [dk.simongray.play-nice.page.tabs.playback :as playback]
@@ -69,7 +69,7 @@
           :state (player/told media (:player @store) tab (js/Date.now))}))
 
 (defn telling
-  "The media state that this tab would post now of the player in `store`,
+  "The media state that this tab would post now for the player in `store`,
   or nil while the player isn't in the page."
   [store]
   (some-> (element) media/state (player/told (:player @store) tab (js/Date.now))))
@@ -133,9 +133,9 @@
   (merge (select-keys (session/element-actions element) [:play :pause :stop])
          (zipmap moves (repeat #(press! store %)))))
 
-;; A play/pause key asks for play while this tab's element is paused, as
-;; it is while it plays elsewhere. In that case it does what the player's
-;; button does.
+;; A play/pause key asks for play while this tab's element is paused,
+;; which it is while another tab or device plays. In that case the key
+;; does what the player's button does.
 (defn play-key!
   "Pause the playback that the player in `store` shows in another tab,
   take over the one on another device, or else resume it here."
@@ -380,7 +380,7 @@
 
 (defn changed!
   "Keep the element's `media` state in the player in `store`, to the whole
-  second, and show any wait for data. As it starts to play, note when,
+  second, and show any wait for data. As it starts to play, note the time
   and make its episode current. While it plays, and as it pauses, post
   each change to the other tabs. Once it plays with the data to go on,
   read the episode's other files, if that's due."
@@ -397,8 +397,8 @@
         (current! store))
       (when (or (false? (:paused shown)) (false? (:paused old)))
         (tell! store media))
-      ;; another device's playback tells of itself only every few seconds,
-      ;; so its clock starts here, as this element makes way for it
+      ;; another device writes its playback only every few seconds, so the
+      ;; clock starts here, as this element pauses for it
       (when (not= (:paused shown) (:paused old))
         (clock! store)))
     (buffering! store shown)
@@ -646,8 +646,8 @@
   "Carry out the `command` on the playback that the player in `store`
   shows: in the other tab while it plays there, or else here. The volume
   and mute change here as well, since this tab's slider shows the level
-  that the browser keeps. They're all that changes while another device
-  plays, which no command reaches."
+  that the browser keeps. While another device plays, nothing else
+  changes, since a device gets no commands."
   [store [kind details :as command]]
   (let [there (player/elsewhere (:player @store))]
     (when (and there (not (:device there)))
@@ -694,11 +694,11 @@
 ;; state with one active device, and a transfer moves it.
 ;; https://developer.spotify.com/documentation/web-api/reference/transfer-a-users-playback
 (defn told!
-  "Take the media `state` that another tab or device told into the player
-  in `store` if it's newer: keep it while it plays there, or else follow
-  it to where it stopped. This tab's element pauses when the other one
-  took the playback over. A device's episode that the library doesn't
-  have yet isn't kept, since the player couldn't show it."
+  "Take the media `state` from another tab or device into the player in
+  `store` if it's newer: keep it while it plays there, or else follow it
+  to where it stopped. Pause this tab's element when the playback there
+  took over. Don't keep a device's state whose episode the library doesn't
+  have yet, since the player couldn't show it."
   [store state]
   (let [now                            (js/Date.now)
         {:keys [elsewhere] :as player} (:player @store)
@@ -760,20 +760,20 @@
 
 (defn left-off
   "The episode at the front of the queue in `state` with its entry in the
-  profile, e.g. to tell whether a sync changed where the player would go
-  on."
+  profile, as a pair, e.g. to check whether a sync changed where the
+  player would go on."
   [{:keys [library] :as state}]
   (when-let [p (:profile library)]
     (let [id (queue/current p)]
       [id (some->> id (profile/episode-entry p))])))
 
 ;; A paused element doesn't report a seek (player/report?), so the move
-;; isn't taken for the listener's own
+;; doesn't count as the listener's own
 (defn pick-up!
-  "Load the episode at the front of the queue into the player in `store`,
-  where the listener left it, e.g. once a sync brings what they played on
-  another device. A player that plays stays as it is, in this tab or in
-  another."
+  "Load the episode at the front of the queue into the player in `store`
+  at the position where the listener left it, e.g. once a sync brings what
+  they played on another device. A player that plays, in this tab or
+  another, stays as it is."
   [store]
   (let [{:keys [player] :as state} @store
         [id]                       (left-off state)]

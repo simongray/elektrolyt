@@ -36,8 +36,8 @@
 (defn now-playing
   "The title and show of the `playback`, linked to its episode's page at
   `href` and its show's at `show-href`, with the title of its chapter at
-  `seconds`. The `place` where it plays comes first, if any, e.g. Playing
-  on iPhone, so that it's never the part cut off."
+  `seconds`. The `place` where it plays, if any, e.g. Playing on iPhone,
+  comes before the show, so that it's never cut off."
   [{:keys [title show] :as playback} seconds href show-href place]
   (let [chapter (:title (player/chapter-at playback seconds))
         label   (or title "Untitled episode")]
@@ -47,11 +47,11 @@
                      (when show [:a {:href show-href :title show} show])
                      (when chapter [:span {:title chapter} chapter])])]))
 
-;; aria-disabled rather than disabled, so that a button keeps the focus,
-;; as elsewhere in the app
+;; The buttons are aria-disabled rather than disabled, so that they keep
+;; the focus
 (defn inert
-  "The attribute that marks a button of the `player` as unable to act,
-  while another of the listener's devices plays, or else nil."
+  "The attribute that marks a button of the `player` as disabled while
+  another of the listener's devices plays, or else nil."
   [player]
   (when (player/another-device player)
     {:aria-disabled "true"}))
@@ -62,9 +62,9 @@
 ;; https://en.wikipedia.org/wiki/Media_control_symbols
 (defn play-button
   "The button that plays the episode that the `player` shows, or pauses
-  it, wherever it plays. While another device plays it, the button is
-  Play here, which takes it over. While it waits for data, Pause is
-  marked data-waiting, which draws a ring around it (look.css)."
+  it, wherever it plays. While another device plays it, the button reads
+  Play here and takes the playback over. While it waits for data, Pause
+  is marked data-waiting, which draws a ring around it (look.css)."
   [player]
   (let [id (player/shown-id player)]
     (cond
@@ -127,8 +127,8 @@
   between the time played and the time left.
 
   With `minutes?`, for e-paper, the times are in whole minutes, and so is
-  the position unless it's dragged. With `inert?`, while another device
-  plays, the bar only shows the position."
+  the position unless it's dragged. With `inert?`, i.e. while another
+  device plays, the bar only shows the position."
   [media seeking playback minutes? inert?]
   (let [{:keys [current-time duration] :as shown}
         (cond
@@ -217,8 +217,8 @@
 ;; https://www.w3.org/WAI/WCAG22/Techniques/html/H65
 (defn speed
   "The choice of speed, at the rate in the `media` state, which sets the
-  listener's preference. With `inert?`, while another device plays, it
-  only shows the speed there."
+  listener's preference. With `inert?`, i.e. while another device plays,
+  it only shows that device's speed."
   [{:keys [playback-rate] :as media} inert?]
   [:div.player-speed
    (controls-ui/select "player-speed" (player/speed-options playback-rate) (or playback-rate 1)

@@ -235,9 +235,9 @@
                         "tailscale-funnel-request" "?1"}))))))
 
 (defn through
-  "The HTTP client of like-minded's WebDAV store stood in by the connector
-  `c`: a request map sent through Pedestal, its answer in the client's
-  shape."
+  "A stand-in for the HTTP client of like-minded's WebDAV store that sends
+  each request map through the connector `c` and returns the response in
+  the client's shape."
   [c]
   (fn [request]
     (let [{:keys [method url headers body]} (http/revealed request)
@@ -254,7 +254,7 @@
         syncing (server/connector {:port 8400 :client-dir "public" :sync-dir (str dir)})
         dav     (webdav/store "http://localhost:8400/dav/")]
     (try
-      (testing "the server says that it keeps a sync folder"
+      (testing "the server reports that it keeps a sync folder"
         (is (true? (:sync-folder? (read-transit (:body (response-for syncing :get "/api/server")))))))
       (testing "which like-minded's WebDAV store reads and writes"
         (with-redefs [http/send! (through syncing)]
@@ -278,7 +278,7 @@
   (testing "a listener's own server has a release of the app and a sync folder"
     (is (= {:client-dir "target/release" :release? true :sync-dir ".cache/sync" :names #{}}
            (server/settings {}))))
-  (testing "with the names, the port and the address that the environment gives"
+  (testing "with the names, the port and the address from the environment"
     (is (= {:names #{"pi.example.ts.net" "other"} :port 8401 :host "0.0.0.0"}
            (select-keys (server/settings {"ELEKTROLYT_NAMES" " pi.example.ts.net, ,other"
                                           "ELEKTROLYT_PORT"  "8401"
@@ -287,6 +287,6 @@
   (testing "a blank variable counts as none"
     (is (= (server/settings {})
            (server/settings {"ELEKTROLYT_NAMES" " " "ELEKTROLYT_PORT" ""}))))
-  (testing "and a port that isn't a number stops the start"
+  (testing "and a port that isn't a number throws"
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"ELEKTROLYT_PORT is not a port number"
                           (server/settings {"ELEKTROLYT_PORT" "eighty"})))))

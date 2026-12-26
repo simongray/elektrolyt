@@ -75,15 +75,14 @@
          ;; what the worker found, applied at the time of its refresh
          :library/refreshed   (let [[found] args]
                                 (library/refreshed library found (dissoc opts :at)))
-         ;; what a sync with the other devices gave, merged in, so that
+         ;; the result of a sync with the other devices, merged in so that
          ;; nothing that the listener did during the sync is lost
          :library/synced      (let [[synced] args]
                                 (library/merge library synced))
-         ;; the browser syncs another way from now on, so what its last
-         ;; sync read of the old place goes, and the next one starts afresh
+         ;; the browser syncs another way from now on, so the next sync
+         ;; starts afresh, without what the last one read from the old place
          :sync/restart        (dissoc library :sync)
-         ;; what this browser says of itself to the other devices, e.g.
-         ;; its :name
+         ;; this browser's description for the other devices, e.g. its :name
          :devices/describe    (changed crdt/identify)
          :devices/retire      (changed crdt/retire)
          ;; a browser that left syncs again as a new device, since a

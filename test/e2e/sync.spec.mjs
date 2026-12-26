@@ -2,8 +2,8 @@
 // through the sync folder that the server keeps at /dav/: as it starts, a
 // few seconds after a change, when its page is shown again, and when it's
 // hidden with a change that hasn't synced. Between its syncs, a page that's
-// visible reads what the other wrote every few seconds, and so does one
-// that plays, which also writes where it is for the other's player.
+// visible or playing reads what the other wrote every few seconds. A page
+// that plays also writes its position for the other's player.
 //
 // The test opens a server of its own, with a sync folder for this browser
 // alone (playwright.config.mjs), under the full address of each page.
@@ -52,8 +52,8 @@ test('a second device takes up what the first subscribed to, queued and played',
   await expect(announcement(page)).toHaveText(`Added ${first.title} to the queue`);
 
   // A second device syncs as it starts. The first syncs a few seconds
-  // after each change, so the second starts again until it meets the
-  // queue, the later of the two.
+  // after each change, so the second loads again until it has the queue,
+  // which is the later of the two changes.
   const errors = [];
   const context = await browser.newContext();
   await serve(context, show);
@@ -70,14 +70,14 @@ test('a second device takes up what the first subscribed to, queued and played',
   await expect(other.getByRole('region', { name: 'Shows' }).getByRole('heading', { name: showTitle }))
     .toBeVisible();
 
-  // the folder has the subscriptions as a list for any podcast app too
+  // the folder also has the subscriptions as a list for any podcast app
   const list = await request.get(`${origin}/dav/subscriptions.opml`);
   expect(await list.text()).toContain(`xmlUrl="${feedUrl}"`);
 
   // The second device plays the episode for a while, in a page that loaded
-  // with the show's feed, so that its player has the episode. Its page is
-  // hidden as it plays, e.g. as a phone is locked, which syncs where it is.
-  // The first device's page is hidden meanwhile, so that it reads nothing.
+  // with the show's feed, so that its player has the episode. Hiding the
+  // page as it plays, e.g. as a phone is locked, syncs its position. The
+  // first device's page is hidden meanwhile, so that it reads nothing.
   await seemHidden(page, true);
   await other.reload();
   const player = other.getByRole('region', { name: 'Player' });
@@ -100,9 +100,9 @@ test('a second device takes up what the first subscribed to, queued and played',
     expect(await position(page)).toBeLessThan(30);
   }
 
-  // The first device's player says where the episode plays, and its Play
+  // The first device's player shows where the episode plays, and its Play
   // here takes it over from where it is. The second device, still hidden,
-  // hears of it within seconds, pauses, and says where it plays now.
+  // reads that within seconds, pauses, and shows where it plays now.
   await seemHidden(page, false);
   const mine = page.getByRole('region', { name: 'Player' });
   await expect(mine.getByText(/^Playing on /).first()).toBeVisible({ timeout: 45_000 });
@@ -121,15 +121,15 @@ test('a second device takes up what the first subscribed to, queued and played',
   await expect(player.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 45_000 });
   expect(Math.abs(await position(other) - stopped)).toBeLessThan(2);
 
-  // Settings says when this browser last synced, and syncs it at a press
+  // Settings shows when this browser last synced, and Sync now syncs it
   await page.goto(`${origin}/settings`);
   const group = page.getByRole('group', { name: 'Sync' });
   await expect(group.getByText(/^This browser last synced on /)).toBeVisible();
   await group.getByRole('button', { name: 'Sync now' }).click();
   await expect(group.getByRole('status')).toHaveText('Synced.');
 
-  // the group has both devices, and this one by a name that it gave
-  // itself, which the listener changes
+  // the group lists both devices, this one under the name that it gave
+  // itself, which the listener then changes
   const name = group.getByLabel('This browser');
   const remove = group.getByRole('button', { name: /^Remove / });
   await expect(name).toHaveValue(/ on /);
@@ -144,8 +144,8 @@ test('a second device takes up what the first subscribed to, queued and played',
   await expect(group.getByRole('status')).toHaveText('Synced.');
   await expect(name).toHaveValue('Study');
 
-  // and it removes the second device, whose open page hears of it within
-  // seconds, without loading again, and no longer syncs
+  // And it removes the second device. That device's open page reads this
+  // within seconds, without a reload, and no longer syncs.
   await remove.click();
   await expect(group.getByRole('status')).toHaveText(/^Removed .+\.$/);
   await expect(remove).toHaveCount(0);

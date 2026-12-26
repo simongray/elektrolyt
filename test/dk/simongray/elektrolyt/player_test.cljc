@@ -141,8 +141,8 @@
    :playback-rate 1 :at 0 :changed 0})
 
 (def playing-on-a-phone
-  "What another device told of the episode that it plays, as this device
-  read it from that device's document."
+  "The media state of an episode that another device plays, read from that
+  device's document."
   (assoc playing-there :tab "its-tab" :device "phone" :started 0 :heartbeat-ms 15000))
 
 (deftest what-a-tab-tells
@@ -151,7 +151,7 @@
                       {:id [:feed "ep"]} "t" 1000))
       "its told-keys, and when, for playback/position and playback/newest")
   (is (= 900 (:started (player/told {:paused false} {:id [:feed "ep"] :started 900} "t" 1000)))
-      "with when its element began to play")
+      "with the time at which its element began to play")
   (is (true? (:paused (player/told {:paused false :status :error :error {:code :network}}
                                    {:id [:feed "ep"]} "t" 1000)))
       "and paused once its element failed, which HTML leaves unpaused"))
@@ -217,12 +217,12 @@
     (is (= playing-on-a-phone (player/elsewhere there) (player/another-device there))
         "another device plays")
     (is (some? (player/elsewhere (assoc there :now 40000)))
-        "also seconds after it last told of it, since a device tells less often than a tab")
+        "also seconds after its last state, since a device tells less often than a tab")
     (is (nil? (player/elsewhere (assoc there :now 50000))) "but not after three times that long")
     (is (nil? (player/another-device (assoc there :elsewhere playing-there))) "and a tab is no device")
     (is (= [:feed "ep"] (player/shown-id there)))
     (is (= [112 0.5 true] ((juxt :current-time :volume :muted) (player/shown-media there)))
-        "the player shows it where it has come to, at this device's own volume")
+        "the player shows its position by now, at this device's own volume")
     (is (nil? (player/playing there [:feed "ep"]))
         "its episode has Play here, since no Pause reaches a device")
     (is (= "Playing on Phone" (player/place-text there "Phone")))
@@ -250,9 +250,9 @@
     (is (told? playing (assoc-in playing [:media :playback-rate] 1.5)) "at another rate")
     (is (told? (assoc-in playing [:media :seeking] true) playing) "and as a seek ends")
     (is (not (told? playing (assoc-in playing [:media :current-time] 5)))
-        "but not as the position moves on, which they work out")
+        "but not as the position moves on, since they work that out themselves")
     (is (not (told? paused (assoc-in paused [:media :current-time] 5)))
-        "nor at a move of a paused element")))
+        "nor when a paused element moves")))
 
 (deftest a-change-of-the-clock-alone
   (let [here  (state {})

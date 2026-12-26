@@ -100,20 +100,20 @@
                        :now       12000})
                (assoc-in [:library :profile :devices "phone" :name] "Phone")))]
     (is (re-find #"^Playing on Phone" (text-of (last (elements :p (elements :div.player-title x)))))
-        "says where, first in the line under the title, so that it's never the part cut off")
+        "says where at the start of the line under the title, so that it's never cut off")
     (is (= [:p.visually-hidden {:role "status"} "Playing on Phone."]
            (first (elements :p.visually-hidden x)))
         "and a screen reader hears it as it changes")
-    (is (= 112 (:value (attributes-of "player-position" x))) "at the position that it has come to there")
+    (is (= 112 (:value (attributes-of "player-position" x))) "at the position that it has reached there")
     (is (= [["Back 15 seconds" "true"] ["Play here" nil] ["Forward 30 seconds" "true"] ["Mute" nil]
             ["Previous chapter" "true"] ["Next chapter" "true"]]
            (map (juxt text-of (comp :aria-disabled second)) (buttons x)))
-        "with Play here, and what would act there marked as unable to, since no command reaches a device")
+        "with Play here, and the buttons that would act there disabled, since a device gets no commands")
     (is (= [[:player/play {:id id} nil]]
            (some #(when (= "Play here" (text-of %)) (get-in % [1 :on :click])) (buttons x)))
         "which takes the episode over")
     (is (= [true true] (map #(:disabled (attributes-of % x)) ["player-position" "player-speed"]))
-        "and the seek bar and the speed only show what they are there")))
+        "and the seek bar and the speed only show their values there")))
 
 (deftest what-plays-next
   (let [x    (player-ui/up-next (queue-test/state true 1 2 3 4))
