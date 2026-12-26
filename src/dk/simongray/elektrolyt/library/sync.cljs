@@ -21,6 +21,7 @@
   without its feed, and the refresh after the sync fetches it."
   (:require [clojure.string :as str]
             [dk.simongray.like-minded.device :as device]
+            [dk.simongray.like-minded.store.encrypted :as encrypted]
             [dk.simongray.like-minded.store.folder :as folder]
             [dk.simongray.like-minded.store.webdav :as webdav]
             [dk.simongray.podcast.app.library :as library]
@@ -56,22 +57,47 @@
   telling
   (atom (js/Promise.resolve nil)))
 
+(defonce ^{:doc "The document store that this tab made last, as a map of
+  the :way that it's for and the :store, or nil."}
+  made
+  (atom nil))
+
+(defn plain-store
+  "The document store for `way`, a map from devices/way, which reads and
+  writes the documents as they are, sealed or not."
+  [{:keys [kind url username password handle] :as way}]
+  (case kind
+    :server (webdav/store (str js/location.origin "/dav/"))
+    :webdav (webdav/store url (if username
+                                {:credentials {:username username :password password}}
+                                {}))
+    :folder (folder/store handle)))
+
 ;; Every sync and pull lists the store, and the listing includes the
 ;; playing documents. The store saves each listing, so that reading the
 ;; playing documents takes no second one.
+;;
+;; The encrypting store derives a key with PBKDF2 for each salt that it
+;; meets, over 600,000 iterations, and caches it. A store made anew for
+;; each write would derive its key every time, e.g. every few seconds
+;; while an episode plays, so the store is kept until the way changes.
+;; https://github.com/simongray/like-minded/blob/master/doc/reference.md#the-encrypted-envelope
 (defn document-store
   "The document store for `way`, a map from devices/way. It saves each
-  listing that it makes in listed."
-  [{:keys [kind url username password handle] :as way}]
-  (-> (case kind
-        :server (webdav/store (str js/location.origin "/dav/"))
-        :webdav (webdav/store url (if username
-                                    {:credentials {:username username :password password}}
-                                    {}))
-        :folder (folder/store handle))
-      (update :list (fn [list]
-                      #(.then (js/Promise.resolve (list))
-                              (fn [documents] (reset! listed documents)))))))
+  listing that it makes in listed. If the way has a :passphrase, the
+  store seals the documents that it writes and opens those that it reads.
+  The same store is returned until the way changes."
+  [{:keys [passphrase] :as way}]
+  (let [make #(-> (cond-> (plain-store way)
+                    passphrase (encrypted/store passphrase))
+                  (update :list (fn [list]
+                                  (fn []
+                                    (.then (js/Promise.resolve (list))
+                                           (fn [documents]
+                                             (reset! listed documents)))))))]
+    (:store (swap! made #(if (= way (:way %))
+                           %
+                           {:way way :store (make)})))))
 
 ;; The sync folder also holds the subscriptions as an OPML file, which any
 ;; podcast app can import and which can be read without Elektrolyt. A
@@ -81,17 +107,58 @@
 ;; https://opml.org/spec2.opml#subscriptionLists
 ;; https://support.pocketcasts.com/article/opml-import/
 ;;
+;; A listener who seals the documents hides what they listen to from
+;; whoever keeps the folder, and the list of shows gives most of that
+;; away. A sealed list would be no use to another app, so none is written.
+;;
 ;; Each backend's sync cursor is saved under the backend's name, which
 ;; defaults to the store's name. A WebDAV store is named after its host,
 ;; and the app's own server can be that host too, so a WebDAV backend is
 ;; named after its whole address instead.
 (defn backend
   "The sync backend for `way`, a map from devices/way. It also keeps
-  subscriptions.opml next to the profiles."
-  [{:keys [kind url] :as way}]
+  subscriptions.opml next to the profiles, unless the way seals its
+  documents."
+  [{:keys [kind url passphrase] :as way}]
   (library/backend (document-store way)
-                   (cond-> {:opml? true}
+                   (cond-> {:opml? (nil? passphrase)}
                      (= :webdav kind) (assoc :name (str "WebDAV " url)))))
+
+;; The encrypting store checks a passphrase only when it opens a document,
+;; and a sync reports a sealed document that it can't open in words meant
+;; for a developer. So the first sealed document of another device is
+;; fetched as it is and tried with the passphrase.
+(defn seal-of
+  "Check `passphrase` against the sealed documents among `names` in the
+  store for `way`, a map from devices/way. Returns a promise of :needed if
+  one is sealed and `passphrase` is nil, of :wrong if `passphrase` doesn't
+  open it, and of nil if it does or no document is sealed."
+  [way passphrase names]
+  (let [{:keys [fetch]} (plain-store way)
+        sealed (fn sealed [[name & more]]
+                 (if name
+                   (.then (js/Promise.resolve (fetch name {}))
+                          (fn [{:keys [body]}]
+                            (if (encrypted/envelope body)
+                              body
+                              (sealed more))))
+                   (js/Promise.resolve nil)))]
+    (.then (sealed names)
+           (fn [body]
+             (cond
+               (nil? body)       nil
+               (nil? passphrase) :needed
+               :else             (.then (encrypted/decrypt body passphrase)
+                                        (constantly nil)
+                                        (constantly :wrong)))))))
+
+(defn other-documents
+  "The names of the sync documents of the listener's other devices among
+  the listed `documents`, given the id of this `device`."
+  [documents device]
+  (->> (map :name documents)
+       (filter #(str/ends-with? % ".edn"))
+       (remove #{(str device ".edn")})))
 
 (defn ready?
   "Whether the library in `state` can sync: it has loaded, and the browser
@@ -141,18 +208,37 @@
       (audio/pick-up! store))
     (app-library/save! store)))
 
+(defn check-seal!
+  "Set the :seal of `store` to what seal-of returns for the documents that
+  the last listing found, so that Settings can ask for a passphrase that's
+  missing or wrong. Nothing changes if the documents can't be fetched."
+  [store]
+  (let [{:keys [library] :as state}  @store
+        {:keys [passphrase] :as way} (devices/way state)]
+    (when (devices/runs? way)
+      (-> (seal-of way passphrase
+                   (other-documents @listed (get-in library [:profile :device])))
+          (.then #(when (not= % (:seal @store))
+                    (swap! store assoc :seal %)))
+          (.catch (constantly nil))))))
+
 (defn finished!
   "Merge `synced`, the result of a sync or a pull, into the library in
   `store`, and log a backend that failed. Returns the outcome: :synced,
   :failed, or :busy when another tab was syncing. A busy step changes
   nothing, so this tab tries again. After a failure, like-minded's backoff
-  delays the next sync."
+  delays the next sync.
+
+  The seal is checked again when the step failed or skipped a document
+  that it couldn't read, and while the last check found a problem."
   [store {:keys [library report] :as synced}]
   (let [found   (set (map :id report))
         failed? (found :sync/backend-failed)]
     (when failed?
       (tel/log! {:level :warn :id :library/sync-failed :data {:report report}}
                 "The library didn't sync"))
+    (when (or failed? (found :sync/unreadable-document) (:seal @store))
+      (check-seal! store))
     (if (found :sync/overlapping-step)
       :busy
       (do (merged! store library)

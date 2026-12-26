@@ -165,6 +165,13 @@ Settings:
 - **By hand,** in any browser: save the browser's document into the folder
   that your devices share, and load that folder to read theirs.
 
+A passphrase seals the documents, whichever way the browser syncs, so
+that whoever keeps the folder holds only ciphertext. Enter the same one
+in each browser, under Sync in Settings. It stays in that browser, and
+nobody can recover it. The names of the documents stay readable, and the
+folder gets no `subscriptions.opml` while its documents are sealed. A
+browser can seal only on a page served over HTTPS or from localhost.
+
 Each browser keeps its own choice, and your devices meet where they sync
 the same way. What a device plays shows on the others only through a
 server, since a sync client takes its own time.

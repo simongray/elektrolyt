@@ -397,6 +397,14 @@
   (fn [_ store]
     (ways/connect! store)))
 
+(nxr/register-effect! :ways/seal
+  (fn [_ store]
+    (ways/seal! store)))
+
+(nxr/register-effect! :ways/unseal
+  (fn [_ store]
+    (ways/unseal! store)))
+
 (nxr/register-effect! :ways/save
   (fn [_ store]
     (ways/save-document! store)))
@@ -671,7 +679,8 @@
   (swap! store assoc
          :library-view (local/stored-edn library-view-key)
          :paper?       (= "paper" (local/stored document/theme-key))
-         :can-pick?    (ways/can-pick?))
+         :can-pick?    (ways/can-pick?)
+         :can-seal?    (ways/can-seal?))
   (ways/follow! store)
   (-> (js/Promise.all #js [(.finally (restore-library!) #(perf/mark! "startup/library"))
                            (.finally (load-server-info!) #(perf/mark! "startup/server"))

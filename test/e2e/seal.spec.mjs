@@ -1,0 +1,129 @@
+// Sealed documents: a passphrase in one browser seals what it writes to the
+// sync folder, and another browser reads that only once it has the same
+// passphrase. The server keeps a sync folder for this spec alone.
+
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, expect, navLink, serve, showPath, showTitle, subscribed } from './fixtures.mjs';
+
+const passphrase = 'correct horse battery staple';
+
+/** The Sync group of Settings in the `page`. */
+function syncGroup(page) {
+  return page.getByRole('group', { name: 'Sync' });
+}
+
+test('a passphrase seals the documents, and another device reads them once it has it', async ({ page, browser, show, request }, testInfo) => {
+  test.setTimeout(120_000);
+  const origin = `http://localhost:${JSON.parse(process.env.E2E_SEAL_PORTS)[testInfo.project.name]}`;
+  const address = `${origin}/dav/`;
+  /** The names of the devices' documents and of the subscription list in the folder. */
+  const documents = async () => {
+    const listing = await (await request.fetch(address, { method: 'PROPFIND', headers: { Depth: '1' } })).text();
+    return [...new Set(listing.match(/[0-9a-f-]{36}\.edn|subscriptions\.opml/g) ?? [])];
+  };
+  /** The body of the document `name` in the folder. */
+  const body = async name => (await request.get(address + name)).text();
+
+  // the first device subscribes and syncs, which leaves its document and the list of its shows
+  await page.goto(origin + showPath);
+  await page.getByRole('main').getByRole('button', { name: `Subscribe to ${showTitle}` }).click();
+  await subscribed(page);
+  await page.goto(`${origin}/settings`);
+  const group = syncGroup(page);
+  await group.getByRole('button', { name: 'Sync now' }).click();
+  await expect(group.getByRole('status')).toHaveText('Synced.');
+  expect(await documents()).toContain('subscriptions.opml');
+
+  // sealed, the folder holds an envelope and no list of the shows
+  await group.getByRole('button', { name: 'Seal' }).click();
+  await expect(group.getByRole('status')).toHaveText('Enter a passphrase first.');
+  await group.getByLabel('Passphrase').fill(passphrase);
+  await group.getByRole('button', { name: 'Seal' }).click();
+  await expect(group.getByRole('button', { name: 'Unseal' })).toBeVisible();
+  await expect(group.getByRole('status')).toHaveText('Synced.');
+  await expect.poll(documents).toEqual([expect.stringMatching(/\.edn$/)]);
+  const [first] = await documents();
+  expect(await body(first)).toMatch(/^\{:encrypted 1/);
+
+  // a second device can't read it, and says so
+  const context = await browser.newContext();
+  await serve(context, show);
+  const other = await context.newPage();
+  await other.goto(`${origin}/settings`);
+  const there = syncGroup(other);
+  await there.getByRole('button', { name: 'Sync now' }).click();
+  await expect(there.getByText('The documents there are sealed. Enter their passphrase to read them.')).toBeVisible();
+  await expect(there.getByRole('button', { name: /^Remove / })).toHaveCount(0);
+
+  // another passphrase is refused before anything is written with it
+  await there.getByLabel('Passphrase').fill('not the passphrase');
+  await there.getByRole('button', { name: 'Seal' }).click();
+  await expect(there.getByRole('status')).toHaveText("That passphrase doesn't open the documents there.");
+  await expect(there.getByRole('button', { name: 'Unseal' })).toHaveCount(0);
+
+  // with the right one, it has the first device and its show
+  await there.getByLabel('Passphrase').fill(passphrase);
+  await there.getByRole('button', { name: 'Seal' }).click();
+  await expect(there.getByRole('button', { name: 'Unseal' })).toBeVisible();
+  await expect(there.getByRole('status')).toHaveText('Synced.');
+  await expect(there.getByRole('button', { name: /^Remove / })).toHaveCount(1);
+  await navLink(other, 'Library').click();
+  await expect(other.getByRole('region', { name: 'Shows' }).getByRole('heading', { name: showTitle }))
+    .toBeVisible();
+
+  // the first reads the second's sealed document in turn, and both are envelopes
+  await group.getByRole('button', { name: 'Sync now' }).click();
+  await expect(group.getByRole('button', { name: /^Remove / })).toHaveCount(1);
+  const sealed = await documents();
+  expect(sealed).toHaveLength(2);
+  for (const name of sealed) expect(await body(name)).toMatch(/^\{:encrypted 1/);
+
+  // the browser keeps the passphrase over a reload
+  await page.reload();
+  await expect(group.getByRole('button', { name: 'Unseal' })).toBeVisible();
+
+  // unsealed, the first device writes its document in the clear again
+  await group.getByRole('button', { name: 'Unseal' }).click();
+  await expect(group.getByLabel('Passphrase')).toBeVisible();
+  await expect.poll(() => body(first)).not.toMatch(/^\{:encrypted/);
+  await context.close();
+});
+
+test('a page that syncs by hand seals the document that it saves', async ({ page, browser, show }) => {
+  await page.goto(showPath);
+  await page.getByRole('main').getByRole('button', { name: `Subscribe to ${showTitle}` }).click();
+  await subscribed(page);
+  await page.goto('/settings');
+  const group = syncGroup(page);
+  await group.getByLabel('Sync through').selectOption({ label: 'By hand' });
+  await group.getByLabel('Passphrase').fill(passphrase);
+  await group.getByRole('button', { name: 'Seal' }).click();
+  await expect(group.getByRole('status')).toHaveText('The documents that you save are sealed from now on.');
+  const download = page.waitForEvent('download');
+  await group.getByRole('button', { name: 'Save' }).click();
+  const file = await download;
+  const folder = mkdtempSync(join(tmpdir(), 'elektrolyt-sealed-'));
+  await file.saveAs(join(folder, file.suggestedFilename()));
+  expect(readFileSync(join(folder, file.suggestedFilename()), 'utf8')).toMatch(/^\{:encrypted 1/);
+
+  // another browser loads the folder: not without the passphrase, then with it
+  const context = await browser.newContext();
+  await serve(context, show);
+  const other = await context.newPage();
+  await other.goto('/settings');
+  const there = syncGroup(other);
+  await there.getByLabel('Sync through').selectOption({ label: 'By hand' });
+  await there.getByLabel('Load the folder').setInputFiles(folder);
+  await expect(there.getByRole('status')).toHaveText("A document in the folder couldn't be read.");
+  await there.getByLabel('Passphrase').fill(passphrase);
+  await there.getByRole('button', { name: 'Seal' }).click();
+  await expect(there.getByRole('status')).toHaveText('The documents that you save are sealed from now on.');
+  await there.getByLabel('Load the folder').setInputFiles(folder);
+  await expect(there.getByRole('status')).toHaveText('Loaded the folder.');
+  await navLink(other, 'Library').click();
+  await expect(other.getByRole('region', { name: 'Shows' }).getByRole('heading', { name: showTitle }))
+    .toBeVisible();
+  await context.close();
+});

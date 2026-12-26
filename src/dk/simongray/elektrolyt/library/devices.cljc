@@ -26,6 +26,7 @@
     :username and :password if the server asks for them
   - :files, documents that the listener saves and loads by hand
 
+  A way of any kind can have a :passphrase, which seals its documents.
   The map also holds what the listener entered for the other kinds, so
   that switching back to a kind needs nothing entered again."
   [{chosen :way :as state}]
@@ -102,6 +103,30 @@
 
     (str "Couldn't reach that address from this page. The server may be down, "
          "or it may not let the pages of other sites in.")))
+
+;; A browser has SubtleCrypto only on a page served over HTTPS or from
+;; localhost, so a page over plain HTTP can neither seal nor open
+;; https://w3c.github.io/webcrypto/#crypto-interface
+(defn seal-text
+  "The message that Settings shows when this browser can't read the
+  sealed documents that it syncs, by `seal`: :needed without their
+  passphrase, :wrong with another one, and nil for no message. A page
+  that can't seal, by `can-seal?`, gets a message that says why."
+  [seal can-seal?]
+  (cond
+    (nil? seal)
+    nil
+
+    (not can-seal?)
+    (str "The documents there are sealed. This page can't open them, since "
+         "it isn't served over HTTPS.")
+
+    (= :wrong seal)
+    (str "This browser's passphrase doesn't open the documents there. "
+         "Enter the one that your other devices use.")
+
+    :else
+    "The documents there are sealed. Enter their passphrase to read them."))
 
 ;; A sync client such as Dropbox takes seconds to minutes to carry a file
 ;; to the other devices, and it keeps every version of the file. So a

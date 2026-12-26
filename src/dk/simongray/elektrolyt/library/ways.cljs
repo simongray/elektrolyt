@@ -11,6 +11,7 @@
   (:require [cljs.reader :as reader]
             [clojure.string :as str]
             [dk.simongray.like-minded.store :as store]
+            [dk.simongray.like-minded.store.encrypted :as encrypted]
             [dk.simongray.like-minded.store.folder :as folder]
             [dk.simongray.podcast.app.library :as library]
             [dk.simongray.wary-fetch.secret :as secret]
@@ -33,29 +34,38 @@
   "dk.simongray.elektrolyt.ways")
 
 ;; EDN can't hold a folder's handle, which IndexedDB clones as it is. Nor
-;; can it hold the password, which is hidden in the store so that no log
-;; prints it. Both are saved next to the EDN.
+;; can it hold the password and the passphrase, which are hidden in the
+;; store so that no log prints them. They're saved next to the EDN.
 (defn kept-object
   "The JavaScript object that the browser saves for `way`: the plain
-  fields as EDN, with the folder's handle and the password beside it."
-  [{:keys [handle password] :as way}]
-  #js {:edn      (pr-str (dissoc way :handle :password :permission))
-       :handle   handle
-       :password (secret/reveal password)})
+  fields as EDN, with the folder's handle, the password and the passphrase
+  beside it."
+  [{:keys [handle password passphrase] :as way}]
+  #js {:edn        (pr-str (dissoc way :handle :password :passphrase :permission))
+       :handle     handle
+       :password   (secret/reveal password)
+       :passphrase (secret/reveal passphrase)})
 
 (defn kept-way
   "The way that was saved as the JavaScript object `o`, with its password
-  hidden again, or nil if `o` is nil."
+  and its passphrase hidden again, or nil if `o` is nil."
   [^js o]
   (when o
     (cond-> (reader/read-string (.-edn o))
-      (.-handle o)   (assoc :handle (.-handle o))
-      (.-password o) (assoc :password (secret/hide (.-password o))))))
+      (.-handle o)     (assoc :handle (.-handle o))
+      (.-password o)   (assoc :password (secret/hide (.-password o)))
+      (.-passphrase o) (assoc :passphrase (secret/hide (.-passphrase o))))))
 
 (defn can-pick?
   "Whether this browser can pick a folder to sync through."
   []
   (exists? js/showDirectoryPicker))
+
+(defn can-seal?
+  "Whether this page can seal and open documents, which takes the
+  browser's SubtleCrypto."
+  []
+  (some? (some-> js/globalThis .-crypto .-subtle)))
 
 (defn restore!
   "Read the saved way into the :way of `store`, together with the
@@ -139,11 +149,11 @@
 
 (defn drafted!
   "Save `value`, what the listener typed in the field `k` of the way that
-  they're setting up, e.g. :url, in the draft in `store`. A password is
-  hidden."
+  they're setting up, e.g. :url, in the draft in `store`. A password or a
+  passphrase is hidden."
   [store k value]
   (swap! store assoc-in [:way-draft k]
-         (if (= :password k)
+         (if (#{:password :passphrase} k)
            (secret/hide value)
            (str/trim value))))
 
@@ -199,7 +209,7 @@
     (if-not (url/web-url? (:url way))
       (said "That isn't the address of a folder on a server.")
       (do (said "Trying the server…")
-          (-> (store/check! (sync/document-store way))
+          (-> (store/check! (sync/plain-store way))
               (.then (fn [{:keys [ok?] :as report}]
                        (cond
                          (not ok?) (said (devices/check-text report))
@@ -210,30 +220,97 @@
                                   "The WebDAV folder wasn't tried")
                         (said (devices/check-text nil)))))))))
 
+;; A passphrase is only checked when it opens a document. A wrong one
+;; would go unnoticed while a sync has nothing new to read, and this
+;; device would then seal its own document with it. So the passphrase is
+;; tried on another device's sealed document before it's saved.
+(defn seal!
+  "Seal the sync documents of the library in `store` with the passphrase
+  that the listener typed in Settings, the draft's, and sync. If documents
+  there are sealed already, the passphrase has to open them. The
+  subscription list goes from the folder, since it isn't sealed. The
+  status line of Settings' Sync group shows the result."
+  [store]
+  (let [{:keys [library way-draft] :as state} @store
+        passphrase (:passphrase way-draft)
+        way        (devices/way state)
+        sealed     (assoc (:way state) :passphrase passphrase)
+        plain      (when (devices/runs? way)
+                     (sync/plain-store way))
+        said       #(sync/said! store %)]
+    (cond
+      (str/blank? (secret/reveal passphrase))
+      (said "Enter a passphrase first.")
+
+      (nil? plain)
+      (.then (choose! store sealed)
+             #(said "The documents that you save are sealed from now on."))
+
+      :else
+      (do (said "Trying the passphrase…")
+          (-> (js/Promise.resolve ((:list plain)))
+              (.then #(sync/seal-of way passphrase
+                                    (sync/other-documents % (get-in library [:profile :device]))))
+              (.then (fn [seal]
+                       (if (= :wrong seal)
+                         (said "That passphrase doesn't open the documents there.")
+                         (.then (choose! store sealed)
+                                (fn [outcome]
+                                  (said (devices/status-text outcome))
+                                  (-> (js/Promise.resolve ((:delete plain) library/opml-name))
+                                      (.catch (constantly nil))))))))
+              (.catch (fn [e]
+                        (tel/log! {:level :error :id :ways/seal-failed :error e}
+                                  "The documents weren't sealed")
+                        (said "Couldn't seal the documents."))))))))
+
+(defn unseal!
+  "Stop sealing the sync documents of the library in `store`, and sync.
+  The browser forgets the passphrase, and writes its documents as plain
+  text from then on. The status line of Settings' Sync group shows the
+  result."
+  [store]
+  (.then (choose! store (dissoc (:way @store) :passphrase))
+         #(when %
+            (sync/said! store (devices/status-text %)))))
+
 ;; In a browser that can't pick a folder, the listener saves the device's
 ;; document into the shared folder and loads the folder's files themselves.
 ;; See Folders in a browser in like-minded's notes on providers.
 ;; https://github.com/simongray/like-minded/blob/master/doc/providers.md#folders-in-a-browser-as-of-october-2026
 (defn save-document!
   "Download this device's sync document for the library in `store`, with
-  what the browser's other tabs have written. The listener puts the file
-  in the folder that their devices share."
+  what the browser's other tabs have written, sealed if the browser has a
+  passphrase. The listener puts the file in the folder that their devices
+  share."
   [store]
   (sync/named! store)
-  (-> (js/Promise.resolve (app-library/caught-up! store))
-      (.then #(app-library/save! store))
-      (.then (fn [_]
-               (let [{:keys [name body]} (library/document (:library @app-library/known))]
-                 (runtime/download! name body "application/edn")
-                 (sync/said! store (str "Saved " name ".")))))))
+  (let [passphrase (:passphrase (devices/way @store))]
+    (-> (js/Promise.resolve (app-library/caught-up! store))
+        (.then #(app-library/save! store))
+        (.then (fn [_]
+                 (let [{:keys [name body]} (library/document (:library @app-library/known))]
+                   (.then (if passphrase
+                            (encrypted/encrypt body passphrase)
+                            (js/Promise.resolve body))
+                          (fn [body]
+                            (runtime/download! name body "application/edn")
+                            (sync/said! store (str "Saved " name "."))))))))))
 
 (defn load-files!
   "Pull the documents of the listener's other devices from `files` into
-  the library in `store`. The files are those of the shared folder, which
-  the listener chose in a file input."
+  the library in `store`, opening sealed ones with the browser's
+  passphrase. The files are those of the shared folder, which the listener
+  chose in a file input."
   [store files]
-  (let [given   (:library @store)
-        backend (library/backend (folder/store files) {:name "files"})]
+  (let [{given :library :as state} @store
+        passphrase (:passphrase (devices/way state))
+        backend    (library/backend (cond-> (folder/store files)
+                                      passphrase (encrypted/store passphrase))
+                                    {:name "files"})
+        unread     (if passphrase
+                     "The folder couldn't be read with this browser's passphrase."
+                     "The folder couldn't be read.")]
     (if-not (some #(str/ends-with? (.-name ^js %) ".edn") files)
       (sync/said! store "That folder has no documents of your devices.")
       (do (sync/said! store "Reading the folder…")
@@ -243,10 +320,13 @@
                          ;; a show that another device subscribed to comes
                          ;; without its feed
                          (refresh/refresh-if-due! store)
-                         (sync/said! store (devices/load-text outcome report
-                                                              (not= (:profile library)
-                                                                    (:profile given)))))))
+                         (sync/said! store
+                                     (if (= :failed outcome)
+                                       unread
+                                       (devices/load-text outcome report
+                                                          (not= (:profile library)
+                                                                (:profile given))))))))
               (.catch (fn [e]
                         (tel/log! {:level :error :id :ways/load-failed :error e}
                                   "The folder's documents weren't read")
-                        (sync/said! store "The folder couldn't be read."))))))))
+                        (sync/said! store unread))))))))

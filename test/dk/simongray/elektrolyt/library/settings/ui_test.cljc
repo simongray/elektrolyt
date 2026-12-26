@@ -113,6 +113,42 @@
         (is (nil? (by-id x :p "sync-now-hint")) "and no sync that runs by itself")
         (is (some? (by-id x :input "device-name")) "but its name among the devices")))))
 
+(deftest sealing-in-the-sync-group
+  (let [state   {:library inbox-test/lib :server {:sync-folder? true} :can-seal? true}
+        group   settings-ui/syncing
+        buttons #(map text-of (elements :button (group %)))
+        hint    #(text-of (by-id (group %) :p "sync-passphrase-hint"))]
+    (testing "a passphrase field and a Seal button, where the page can seal"
+      (is (= "password" (:type (second (by-id (group state) :input "sync-passphrase")))))
+      (is (= [[:ways/draft :passphrase [:event/target-value]]]
+             (get-in (by-id (group state) :input "sync-passphrase") [1 :on :change])))
+      (is (some #{"Seal"} (buttons state)))
+      (is (re-find #"nobody can recover it" (hint state))))
+    (testing "nothing on a page that can't seal, e.g. over plain HTTP"
+      (is (nil? (by-id (group (dissoc state :can-seal?)) :input "sync-passphrase")))
+      (is (not-any? #{"Seal" "Unseal"} (buttons (dissoc state :can-seal?)))))
+    (testing "an Unseal button once the browser has a passphrase, which is never shown"
+      (let [sealed (assoc state :way {:passphrase "secret"})]
+        (is (some #{"Unseal"} (buttons sealed)))
+        (is (nil? (by-id (group sealed) :input "sync-passphrase")))
+        (is (not (re-find #"secret" (pr-str (group sealed)))))))
+    (testing "documents that the browser can't read ask for their passphrase"
+      (is (re-find #"Enter their passphrase" (hint (assoc state :seal :needed))))
+      (let [wrong (assoc state :way {:passphrase "secret"} :seal :wrong)]
+        (is (re-find #"doesn't open the documents" (hint wrong)))
+        (is (some #{"Seal"} (buttons wrong)) "with the field again in place of Unseal"))
+      (is (re-find #"isn't served over HTTPS"
+                   (text-of (by-id (group (assoc state :can-seal? false :seal :needed))
+                                   :p "sync-seal-hint")))
+          "or say why the page can't open them"))
+    (testing "no rows while a kind is still being set up, or without a way"
+      (is (nil? (by-id (group (assoc state :way-draft {:kind :webdav})) :input "sync-passphrase")))
+      (is (nil? (by-id (group {:library inbox-test/lib :can-seal? true}) :input "sync-passphrase"))))
+    (testing "by hand, the Seal button has no hint about the folder's subscription list"
+      (let [x (group (assoc state :way {:kind :files}))]
+        (is (some? (by-id x :input "sync-passphrase")))
+        (is (nil? (by-id x :p "sync-seal-hint")))))))
+
 (deftest the-devices-of-the-sync-group
   (let [both  (devices-test/synced devices-test/mac devices-test/phone 3000)
         state {:library both :server {:sync-folder? true}}

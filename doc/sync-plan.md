@@ -28,7 +28,7 @@ you want one.
 
 ## Where it stands
 
-Stages 1 to 6 and 10 are built, so the server's folder is one of
+Stages 1 to 7 and 10 are built, so the server's folder is one of
 several [ways to sync](#ways-to-sync) that a browser can choose. These
 things differ from the plan below:
 
@@ -120,6 +120,15 @@ things differ from the plan below:
   folder's handle can't go in localStorage. The password is there in the
   clear, like everything that a page keeps. It's only ever sent to the
   server that you entered it for.
+- **A passphrase seals any way,** the server's folder and files by hand
+  included, not only a folder that isn't yours. A browser tries it on a
+  sealed document of another device before it keeps it, and Settings says
+  when a device lacks the passphrase or has another one.
+- **A sealed folder has no subscription list,** since the list would give
+  away what the passphrase hides. Sealing removes the one that's there.
+- **Sealing needs HTTPS or localhost,** where a browser has its
+  encryption. Over plain HTTP, as on the Pi's own name, Settings doesn't
+  offer it.
 
 
 ## Ways to sync

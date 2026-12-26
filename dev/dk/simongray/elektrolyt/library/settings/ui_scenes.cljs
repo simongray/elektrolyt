@@ -81,6 +81,24 @@
                            :library synced
                            :storage {:supported? true :persisted? true :usage 12345678}})))
 
+(defscene with-sealed-documents
+  "The Sync group of a browser that seals its documents with a
+  passphrase."
+  (ui/page (settings-page {:server    {:sync-folder? true}
+                           :can-seal? true
+                           :way       {:passphrase "a passphrase"}
+                           :library   synced
+                           :storage   {:supported? true :persisted? true :usage 12345678}})))
+
+(defscene without-the-passphrase
+  "The Sync group of a browser that syncs sealed documents and doesn't
+  have their passphrase yet."
+  (ui/page (settings-page {:server    {:sync-folder? true}
+                           :can-seal? true
+                           :seal      :needed
+                           :library   synced
+                           :storage   {:supported? true :persisted? true :usage 12345678}})))
+
 (defscene a-browser-that-left
   "The Sync group of a browser that stopped syncing, or that another
   device removed."

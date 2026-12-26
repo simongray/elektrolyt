@@ -311,11 +311,60 @@
                   :on              {:change [[:ways/load]]}}
                  "Choose the folder")))
 
+;; The key comes from the passphrase alone, and each document carries its
+;; own salt, so there's no key file and nobody can reset a passphrase
+;; https://github.com/simongray/like-minded/blob/master/doc/reference.md#the-encrypted-envelope
+(defn seal-rows
+  "The rows for sealing the documents of `way`, a map from devices/way, in
+  `state`. They're a passphrase field and a Seal button, or an Unseal
+  button once the browser has a passphrase that works. If the browser
+  can't read sealed documents there, the hint says so. The rows are nil
+  without a way, and on a page that can't seal unless documents there are
+  sealed."
+  [{:keys [seal can-seal?] :as state} {:keys [passphrase] :as way}]
+  (let [trouble (devices/seal-text seal can-seal?)
+        button  (fn [action words described-by]
+                  [:button {:type             "button"
+                            :aria-describedby (setting/hint-id described-by)
+                            :on               {:click [action]}}
+                   words])]
+    (cond
+      (nil? way)
+      nil
+
+      (not can-seal?)
+      (when trouble
+        (setting/action "sync-seal" "Sealed documents" trouble))
+
+      (and passphrase (not trouble))
+      (setting/action "sync-seal" "The documents are sealed"
+                      (str "This browser keeps the passphrase. Your other "
+                           "devices need the same one.")
+                      (button [:ways/unseal] "Unseal" "sync-seal"))
+
+      :else
+      (list
+       (setting/text "sync-passphrase" "Passphrase"
+                     (or trouble
+                         (str "Seals the documents, so that whoever keeps the "
+                              "folder can't read them. Every device needs the "
+                              "same passphrase, and nobody can recover it."))
+                     nil
+                     [:ways/draft :passphrase [:event/target-value]]
+                     {:type "password" :autocomplete "off"})
+       (setting/action "sync-seal" "Seal the documents"
+                       (when (devices/runs? way)
+                         (str "The subscription list is removed from the "
+                              "folder, since other apps couldn't read it "
+                              "sealed."))
+                       (button [:ways/seal] "Seal" "sync-passphrase"))))))
+
 (defn way-rows
   "The rows for how this browser syncs in `state`: the menu of kinds, and
-  under it the rows of the selected kind, e.g. its folder. The selected
-  kind is the one that the listener is setting up, if any, and otherwise
-  the one that the browser syncs through."
+  under it the rows of the selected kind, e.g. its folder, and the rows
+  for sealing its documents. The selected kind is the one that the
+  listener is setting up, if any, and otherwise the one that the browser
+  syncs through."
   [state]
   (let [{:keys [way-draft]} state
         way   (devices/way state)
@@ -334,7 +383,9 @@
        :folder (folder-row own)
        :webdav (webdav-rows own way-draft)
        :files  (by-hand-rows)
-       nil))))
+       nil)
+     ;; a kind that's still being set up has no documents to seal
+     (seal-rows state own))))
 
 (defn own-row
   "The row of this browser among the devices in `state`: a field with its

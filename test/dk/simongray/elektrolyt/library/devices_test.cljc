@@ -49,6 +49,8 @@
       (is (nil? (devices/way {:way (assoc webdav :kind :server)}))
           "and the server's folder is no way where the server keeps none")
       (is (nil? (devices/way {:way (dissoc webdav :kind)}))))
+    (is (= {:kind :server :passphrase "p"} (devices/way (assoc server :way {:passphrase "p"})))
+        "a passphrase alone seals the server's folder")
     (testing "the kinds on offer, by what the server keeps and the browser can do"
       (is (= [:server :folder :webdav :files] (devices/kinds (assoc server :can-pick? true))))
       (is (= [:webdav :files] (devices/kinds {}))))
@@ -105,6 +107,14 @@
         "a server that takes a stale write is no failure, so the next one counts")
     (is (re-find #"^Couldn't reach that address" (devices/check-text nil))
         "also for a check that gave no report")))
+
+(deftest what-settings-says-of-sealed-documents
+  (is (nil? (devices/seal-text nil true)))
+  (is (nil? (devices/seal-text nil false)))
+  (is (re-find #"Enter their passphrase" (devices/seal-text :needed true)))
+  (is (re-find #"doesn't open the documents" (devices/seal-text :wrong true)))
+  (is (re-find #"isn't served over HTTPS" (devices/seal-text :needed false))
+      "a page that can't seal says why it can't open them"))
 
 (deftest what-settings-says-of-a-folder-loaded-by-hand
   (is (= "Loaded the folder." (devices/load-text :synced [] true)))
