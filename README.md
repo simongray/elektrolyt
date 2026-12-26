@@ -116,6 +116,18 @@ trusts the header, so every request has to come through the proxy: leave
 the server on localhost, which is its default. A request without the
 header gets no sync folder.
 
+The server can sync as a device of yours too, with `ELEKTROLYT_DEVICE=true`.
+It then fetches your feeds itself, keeps them in `.cache/device`, and
+serves [the gpodder API](https://gpoddernet.readthedocs.io/en/latest/api/index.html),
+so that AntennaPod, Kasts and other apps that sync with gpodder.net share
+your subscriptions and play progress. Give such an app the server's
+address as its sync server, with any user name and password. The server
+reads your profile to do this, where it otherwise only keeps the
+documents, and it can't read sealed ones, so a passphrase and the gpodder
+API don't go together. A browser still fetches its own feeds. The image's
+heap of 320 MB was sized without this device and isn't measured with it,
+so give the server more with `JDK_JAVA_OPTIONS` if it runs out.
+
 On a machine that runs its services in Docker, build the server and a
 release of the app into an image instead, which takes neither Java nor
 Node on the machine:

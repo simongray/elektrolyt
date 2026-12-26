@@ -143,6 +143,7 @@ On the server
 | Place | What it holds | Writers | Readers | Cleared |
 |---|---|---|---|---|
 | The sync folder, at `/dav/` | A document per device with its whole profile, where the server keeps the folder | Each device, with podcast-clj's `library/sync!`, through `library.sync` | The listener's other devices, in the same way | Never by the app |
+| The server's device, in `.cache/device` | Where the server syncs as a device of the listener: the slim part of each feed, and the book of the gpodder API. Its two sync documents are in the sync folder with the others | `server.device`, a step each minute | `server.device`, at a restart | Never by the app |
 | The sync folder, at `/dav/` | A small document per device with what its player plays and where it is, named after the device and ending in `.playing` | The tab of the device that plays, through `library.sync` | The listener's other devices, with each sync and pull | When the device is removed or stops syncing |
 | The sync folder, at `/dav/` | `subscriptions.opml`, the listener's subscriptions as a list that other podcast apps can import | Each device, when its subscriptions change, with podcast-clj's `library/sync!`, through `library.sync` | Nothing in the app | Never by the app |
 

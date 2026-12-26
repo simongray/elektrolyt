@@ -117,6 +117,16 @@
         (is (nil? (by-id x :p "sync-now-hint")) "and no sync that runs by itself")
         (is (some? (by-id x :input "device-name")) "but its name among the devices")))))
 
+(deftest other-apps-in-the-sync-group
+  (let [state {:library inbox-test/lib :server {:sync-folder? true :gpodder? true}}
+        hint  #(by-id (settings-ui/syncing %) :p "sync-gpodder-hint")]
+    (is (re-find #"AntennaPod" (text-of (hint state)))
+        "where the server serves the gpodder API over the folder that the browser syncs through")
+    (is (nil? (hint (assoc-in state [:server :gpodder?] false))))
+    (is (nil? (hint (assoc state :way {:kind :files}))) "not for another way to sync")
+    (is (nil? (hint (assoc state :way {:passphrase "secret"})))
+        "nor for sealed documents, which the server can't read")))
+
 (deftest sealing-in-the-sync-group
   (let [state   {:library inbox-test/lib :server {:sync-folder? true} :can-seal? true}
         group   settings-ui/syncing

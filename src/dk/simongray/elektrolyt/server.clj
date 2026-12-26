@@ -20,6 +20,7 @@
             [dk.simongray.podcast.util.client :as client]
             [dk.simongray.podcast.util.ring :as ring]
             [dk.simongray.elektrolyt.server.artwork :as artwork]
+            [dk.simongray.elektrolyt.server.device :as device]
             [dk.simongray.elektrolyt.server.release :as release]
             [dk.simongray.elektrolyt.server.timing :as timing]
             [dk.simongray.wary-fetch.proxy :as proxy]
@@ -381,25 +382,28 @@
   "The handler of what the server offers the app, as transit, given the
   Podcast Index credentials `podcastindex`, the sync folder `sync-dir` and
   the header `listener-header` that names the listener, each of which can
-  be nil.
+  be nil, and whether the server is a `device?` of the listener.
 
   - :podcastindex?, whether it can sign requests to the Podcast Index
   - :sync-folder?, whether it keeps a sync folder for whoever asks
   - :listener and :sync-path, the listener's name and the address of
-    their sync folder, where the server tells its listeners apart"
-  [podcastindex sync-dir listener-header]
+    their sync folder, where the server tells its listeners apart
+  - :gpodder?, whether it serves the gpodder API over that folder"
+  [podcastindex sync-dir listener-header device?]
   (fn [request]
     (let [{:keys [name path]} (when listener-header
-                                (listener request listener-header))]
+                                (listener request listener-header))
+          folder?             (boolean (and sync-dir
+                                            (or name (not listener-header))))]
       {:status  200
        ;; never one listener's answer for another
        :headers {"Content-Type"  "application/transit+json"
                  "Cache-Control" "no-store"}
        :body    (transit-json
                  (cond-> {:podcastindex? (some? podcastindex)
-                          :sync-folder?  (boolean (and sync-dir
-                                                       (or name (not listener-header))))}
-                   (and sync-dir name) (assoc :listener name :sync-path path)))})))
+                          :sync-folder?  folder?}
+                   (and sync-dir name)    (assoc :listener name :sync-path path)
+                   (and folder? device?)  (assoc :gpodder? true)))})))
 
 (defn sync-folders
   "The WebDAV handler of the sync folders in `sync-dir`, one for each
@@ -419,13 +423,15 @@
   with the Podcast Index credentials `podcastindex`, or nil, and the
   thumbnails kept in `artwork-dir`. With a `sync-dir`, the routes of /dav/
   serve that folder's documents over WebDAV as well, or with a
-  `listener-header`, a folder inside it for each listener.
+  `listener-header`, a folder inside it for each listener. With `devices`,
+  the registry of the server's own devices, the routes of /api/2/ serve
+  the gpodder API.
 
   The proxy holds up to four bodies of 32 MB at once, and the thumbnails'
   handler four artworks of up to 20 MB, of which it decodes two, each into
   some 20 MB more. That's about 250 MB in all, so they fit in a heap of
   320 MB."
-  [podcastindex artwork-dir sync-dir listener-header]
+  [podcastindex artwork-dir sync-dir listener-header devices]
   (let [send       (if podcastindex
                      (podcastindex/sender podcastindex {:send client/send!})
                      client/send!)
@@ -439,13 +445,21 @@
         dav        (cond
                      (nil? sync-dir) nil
                      listener-header (sync-folders sync-dir listener-header)
-                     :else           (webdav-server/handler (folder/store sync-dir) "/dav/"))]
+                     :else           (webdav-server/handler (folder/store sync-dir) "/dav/"))
+        gpodder    (when devices
+                     (device/gpodder-handler
+                      devices
+                      (if listener-header
+                        #(:folder (listener % listener-header))
+                        (constantly ""))))]
     (cond-> #{["/proxy" :any proxy :route-name ::proxy]
               ["/artwork" :any thumbnails :route-name ::artwork]
-              ["/api/server" :get (server-info podcastindex sync-dir listener-header)
+              ["/api/server" :get (server-info podcastindex sync-dir listener-header
+                                               (some? devices))
                :route-name ::server-info]}
-      dav (conj ["/dav" :any dav :route-name ::sync-folder]
-                ["/dav/*path" :any dav :route-name ::sync-document]))))
+      dav     (conj ["/dav" :any dav :route-name ::sync-folder]
+                    ["/dav/*path" :any dav :route-name ::sync-document])
+      gpodder (conj ["/api/2/*path" :any gpodder :route-name ::gpodder]))))
 
 (defn connector
   "A Jetty connector of the server with the `settings` below, not yet
@@ -463,9 +477,11 @@
   - :sync-dir, the folder that the listener's devices sync through, or nil
     to offer no sync
   - :listener-header, the header in which a proxy in front names the
-    listener, in lower case, or nil for one listener"
+    listener, in lower case, or nil for one listener
+  - :devices, the registry of the server's own devices, from
+    server.device/registry, or nil for a server that's no device"
   [{:keys [host port names client-dir release? podcastindex artwork-dir sync-dir
-           listener-header]
+           listener-header devices]
     :as   settings}]
   (let [policy {:object-src "'none'"
                 :script-src (if release? "'self'" "'self' 'unsafe-eval'")}]
@@ -483,11 +499,14 @@
            same-origin-writes
            (index-fallback client-dir)
            folders])
-        (conn/with-routes (routes podcastindex artwork-dir sync-dir listener-header)
+        (conn/with-routes (routes podcastindex artwork-dir sync-dir listener-header
+                                  devices)
                           (client-routes client-dir))
         (jetty/create-connector nil))))
 
-(defonce ^{:doc "The running server's connector, or nil when stopped."}
+(defonce ^{:doc "The running server, or nil when stopped: a map of its
+  :connector and, where it's a device of the listener, the executor that
+  runs the device's :steps."}
   server
   (atom nil))
 
@@ -513,45 +532,59 @@
     names the listener, e.g. \"tailscale-user-login\" behind Tailscale
     Serve. Each listener then gets a sync folder of their own. Pass it
     only where every request comes through that proxy, since anyone else
-    could send the header themselves"
+    could send the header themselves
+  - :device?, whether the server syncs as a device of the listener, which
+    keeps their feeds current and serves the gpodder API for other
+    podcast apps, false by default. It needs a :sync-dir
+  - :device-dir, the folder where that device saves its feeds,
+    .cache/device by default"
   ([]
    (start! {}))
   ([{:keys [host port names client-dir release? secrets artwork-dir sync-dir
-            listener-header]
+            listener-header device? device-dir]
      :or   {port        8400
             client-dir  "public"
             secrets     (System/getenv "PODCAST_APP_SECRETS")
-            artwork-dir ".cache/artwork"}}]
+            artwork-dir ".cache/artwork"
+            device-dir  ".cache/device"}}]
    (when-not @server
      (let [podcastindex    (podcastindex-credentials secrets)
-           listener-header (some-> listener-header str/lower-case)]
-       (reset! server (conn/start! (connector {:host            host
-                                               :port            port
-                                               :names           names
-                                               :client-dir      client-dir
-                                               :release?        release?
-                                               :podcastindex    podcastindex
-                                               :artwork-dir     artwork-dir
-                                               :sync-dir        sync-dir
-                                               :listener-header listener-header})))
+           listener-header (some-> listener-header str/lower-case)
+           devices         (when (and sync-dir device?)
+                             (device/registry sync-dir device-dir))]
+       (reset! server
+               {:connector (conn/start! (connector {:host            host
+                                                    :port            port
+                                                    :names           names
+                                                    :client-dir      client-dir
+                                                    :release?        release?
+                                                    :podcastindex    podcastindex
+                                                    :artwork-dir     artwork-dir
+                                                    :sync-dir        sync-dir
+                                                    :listener-header listener-header
+                                                    :devices         devices}))
+                :steps     (some-> devices (device/start! (some? listener-header)))})
        (tel/log! {:level :info :id :server/started
                   :data  {:port            port
                           :names           names
                           :release?        (boolean release?)
                           :podcastindex?   (some? podcastindex)
                           :sync-folder?    (some? sync-dir)
-                          :listener-header listener-header}}
+                          :listener-header listener-header
+                          :device?         (some? devices)}}
                  (str "The app is on http://localhost:" port "/"
                       (when release? ", as a release build")
                       (when podcastindex ", with the Podcast Index")
                       (when sync-dir ", with a sync folder")
-                      (when (and sync-dir listener-header) " for each listener")))))
+                      (when (and sync-dir listener-header) " for each listener")
+                      (when devices ", as a device of its own")))))
    @server))
 
 (defn stop!
   "Stop the server."
   []
-  (when-let [connector @server]
+  (when-let [{:keys [connector steps]} @server]
+    (some-> steps device/stop!)
     (conn/stop! connector)
     (reset! server nil)))
 
@@ -566,12 +599,15 @@
   - ELEKTROLYT_PORT, its port, 8400 by default
   - ELEKTROLYT_HOST, the address that it listens on, localhost by default
   - ELEKTROLYT_LISTENER_HEADER, the header in which a proxy in front
-    names the listener, e.g. Tailscale-User-Login, for a sync folder each"
+    names the listener, e.g. Tailscale-User-Login, for a sync folder each
+  - ELEKTROLYT_DEVICE, true for a server that syncs as a device of the
+    listener and serves the gpodder API, with its feeds in .cache/device"
   [env]
   (let [given  #(some-> (get env %) str/trim not-empty)
         host   (given "ELEKTROLYT_HOST")
         port   (given "ELEKTROLYT_PORT")
-        header (given "ELEKTROLYT_LISTENER_HEADER")]
+        header (given "ELEKTROLYT_LISTENER_HEADER")
+        device (given "ELEKTROLYT_DEVICE")]
     (when (and port (not (re-matches #"\d{1,5}" port)))
       (throw (ex-info "ELEKTROLYT_PORT is not a port number" {:port port})))
     (cond-> {:client-dir "target/release"
@@ -580,9 +616,10 @@
              :names      (into #{}
                                (comp (map str/trim) (remove str/blank?))
                                (some-> (given "ELEKTROLYT_NAMES") (str/split #",")))}
-      host   (assoc :host host)
-      port   (assoc :port (parse-long port))
-      header (assoc :listener-header header))))
+      host              (assoc :host host)
+      port              (assoc :port (parse-long port))
+      header            (assoc :listener-header header)
+      (= "true" device) (assoc :device? true))))
 
 (defn -main
   "Start the server from the command line with the settings in the

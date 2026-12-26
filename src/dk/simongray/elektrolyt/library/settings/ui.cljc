@@ -423,6 +423,25 @@
                                          :on               {:click [[:devices/remove id]]}}
                      "Remove" [:span.visually-hidden " " title]])))
 
+;; AntennaPod and Kasts sync with gpodder.net or with a server of the
+;; listener's that speaks its API, which they ask the address of
+;; https://antennapod.org/documentation/general/synchronization
+(defn gpodder-row
+  "The row that says that other podcast apps can sync with the app's
+  server, for `state` and the `way` that the browser syncs. It's nil
+  unless the server serves the gpodder API and the browser syncs through
+  the server's folder unsealed, since the server can't read sealed
+  documents."
+  [state {:keys [kind passphrase] :as way}]
+  (when (and (get-in state [:server :gpodder?])
+             (= :server kind)
+             (not passphrase))
+    (setting/action "sync-gpodder" "Other podcast apps"
+                    (str "AntennaPod, Kasts and other apps that sync with "
+                         "gpodder.net can share your subscriptions and play "
+                         "progress. Give them this server's address as their "
+                         "sync server, with any user name and password."))))
+
 ;; Firefox's settings pair the two in the same way: sync runs on its own
 ;; at intervals, and a Sync now button runs one at once
 ;; https://support.mozilla.org/en-US/kb/how-do-i-set-sync-my-computer
@@ -466,6 +485,7 @@
         (when way
           (list (own-row state)
                 (map device-row (devices/others state))))
+        (gpodder-row state way)
         (when runs?
           (setting/action "sync-leave" "Stop syncing in this browser"
                           (str "Its library stays as it is, and your other "

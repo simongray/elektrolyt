@@ -16,7 +16,7 @@
  ;; until their next releases. html-pieces is named here too, since
  ;; websub-clj, below podcast-clj, asks for the last release of it.
  :deps  {dk.simongray/podcast-clj {:git/url "https://github.com/simongray/podcast-clj"
-                                   :git/sha "fefe69e7febfbe5652a00a0449861d8fe15b5eb7"}
+                                   :git/sha "913ec6f39fb49cee27110af0881833533b527691"}
          dk.simongray/html-pieces {:git/url "https://github.com/simongray/html-pieces"
                                    :git/sha "da5666191242149d2e5d6f10e73bdd399d85b6f0"}
          ;; play-nice comes from a commit, until its next release. It leaves

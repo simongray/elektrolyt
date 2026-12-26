@@ -33,7 +33,8 @@ const port = process.env.E2E_PORT;
 // never sync with each other. sync.spec.mjs opens a server that does, one
 // for each browser, since they run the test at once. So do ways.spec.mjs
 // and seal.spec.mjs, whose devices would else meet those of another spec.
-// The servers of listeners.spec.mjs tell their listeners apart by a header.
+// The servers of listeners.spec.mjs tell their listeners apart by a header,
+// and those of gpodder.spec.mjs are devices of the listener themselves.
 /** A free port for each browser, as JSON. */
 async function portsOfBrowsers() {
   return JSON.stringify({ firefox: await freePort(), chrome: await freePort(), webkit: await freePort() });
@@ -42,23 +43,33 @@ process.env.E2E_SYNC_PORTS ||= await portsOfBrowsers();
 process.env.E2E_WAYS_PORTS ||= await portsOfBrowsers();
 process.env.E2E_SEAL_PORTS ||= await portsOfBrowsers();
 process.env.E2E_LISTENER_PORTS ||= await portsOfBrowsers();
+process.env.E2E_DEVICE_PORTS ||= await portsOfBrowsers();
 process.env.E2E_SYNC_DIR ||= mkdtempSync(join(tmpdir(), 'elektrolyt-sync-'));
 
 // without the secrets of the Podcast Index, which no test searches
 const release = process.env.E2E_RELEASE
   ? ' :client-dir \\"target/release\\" :release? true'
   : '';
-/** The Clojure form that starts a server with a sync folder on each of the `ports`, a map as JSON, with `settings` more. */
-function syncServers(ports, settings = '') {
-  return Object.values(JSON.parse(ports)).map(syncPort =>
-    ' (io.pedestal.connector/start! (dk.simongray.elektrolyt.server/connector'
-    + ` {:port ${syncPort}${release || ' :client-dir \\"public\\"'}`
-    + ` :sync-dir \\"${process.env.E2E_SYNC_DIR}/${syncPort}\\"${settings}}))`).join('');
+/**
+ * The Clojure form that starts a server with a sync folder on each of the
+ * `ports`, a map as JSON, with more settings from `settings`, a function of
+ * the server's sync folder.
+ */
+function syncServers(ports, settings = () => '') {
+  return Object.values(JSON.parse(ports)).map(syncPort => {
+    const folder = `${process.env.E2E_SYNC_DIR}/${syncPort}`;
+    return ' (io.pedestal.connector/start! (dk.simongray.elektrolyt.server/connector'
+      + ` {:port ${syncPort}${release || ' :client-dir \\"public\\"'}`
+      + ` :sync-dir \\"${folder}\\"${settings(folder)}}))`;
+  }).join('');
 }
 const syncing = syncServers(process.env.E2E_SYNC_PORTS)
   + syncServers(process.env.E2E_WAYS_PORTS)
   + syncServers(process.env.E2E_SEAL_PORTS)
-  + syncServers(process.env.E2E_LISTENER_PORTS, ' :listener-header \\"x-listener\\"');
+  + syncServers(process.env.E2E_LISTENER_PORTS, () => ' :listener-header \\"x-listener\\"')
+  // no timer steps these devices, and the gpodder API syncs at each call
+  + syncServers(process.env.E2E_DEVICE_PORTS, folder =>
+    ` :devices (dk.simongray.elektrolyt.server.device/registry \\"${folder}\\" \\"${folder}-device\\")`);
 const start = '((requiring-resolve \'dk.simongray.elektrolyt.server/start!)'
   + ` {:port ${port} :secrets nil${release}})${syncing}`;
 

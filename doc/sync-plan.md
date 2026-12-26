@@ -28,9 +28,9 @@ you want one.
 
 ## Where it stands
 
-Stages 1 to 8 and 10 are built, so the server's folder is one of
-several [ways to sync](#ways-to-sync) that a browser can choose. These
-things differ from the plan below:
+All ten stages are built, so the server's folder is one of several
+[ways to sync](#ways-to-sync) that a browser can choose. These things
+differ from the plan below:
 
 - **The Sync group is always there,** with a menu of the ways to sync.
   The server's folder is the option "This server", which is offered only
@@ -137,6 +137,14 @@ things differ from the plan below:
 - **A browser keeps a library for each listener.** The first one keeps
   the library that was there, and the page loads again when the server
   names another.
+- **The server is a device only when asked,** with
+  `ELEKTROLYT_DEVICE=true`, since it then reads your profile. It serves
+  the gpodder API without a login of its own, like the sync folder.
+- **A new browser still fetches its own feeds.** The server's device
+  keeps only the slim part of each feed, which names the episodes for the
+  gpodder API, and hands no feeds to the page.
+- **podcast-clj's device moved into the library,** as `app.device`,
+  without its timer and its log, which each server brings.
 - **Sealing needs HTTPS or localhost,** where a browser has its
   encryption. Over plain HTTP, as on the Pi's own name, Settings doesn't
   offer it.
