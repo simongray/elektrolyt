@@ -19,7 +19,11 @@
                                    :git/sha "d5b314435e61fd3c1a35949e0005c6a8a7da647a"}
          dk.simongray/html-pieces {:git/url "https://github.com/simongray/html-pieces"
                                    :git/sha "da5666191242149d2e5d6f10e73bdd399d85b6f0"}
-         dk.simongray/play-nice   {:mvn/version "0.7.0"}
+         ;; play-nice comes from the commit that leaves an element's seekable
+         ;; ranges unread before its metadata, so that an episode plays in
+         ;; WebKit on Linux, until its next release
+         dk.simongray/play-nice   {:git/url "https://github.com/simongray/play-nice"
+                                   :git/sha "dba1c591a980a4163fdea96b65e28d5c0fe848ce"}
          dk.simongray/colour-coded {:mvn/version "0.3.1"}
          no.cjohansen/replicant   {:git/url "https://github.com/pyze/replicant.git"
                                    :git/sha "ec3cdd264a6660926cf11bc55c25cac7008b8fd1"}
