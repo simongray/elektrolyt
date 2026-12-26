@@ -6,7 +6,9 @@
   Each browser is a device. A sync runs as the app starts, when the page
   is shown again, a few seconds after a change, and as the page is hidden
   with a change that hasn't synced. While an episode plays, its position
-  changes every few seconds, so the syncs are minutes apart.
+  changes every few seconds, so the syncs are minutes apart. Between the
+  syncs, a page that's visible pulls every few seconds: it reads what the
+  other devices wrote and writes nothing.
 
   The feeds don't sync. A show that another device subscribed to arrives
   without its feed, which the refresh after the sync fetches."
@@ -24,6 +26,10 @@
 
 (defonce ^{:doc "The promise of this tab's sync under way, or nil."}
   running
+  (atom nil))
+
+(defonce ^{:doc "The promise of this tab's pull under way, or nil."}
+  pulling
   (atom nil))
 
 (defn backend
@@ -81,9 +87,9 @@
     (app-library/save! store)))
 
 (defn finished!
-  "Merge `synced`, what a sync gave, into the library in `store`, and log a
-  backend that failed. It returns how the sync went: :synced, :failed, or
-  :busy for one that made way for another tab's sync, which changes
+  "Merge `synced`, what a sync or a pull gave, into the library in `store`,
+  and log a backend that failed. It returns how it went: :synced, :failed,
+  or :busy for one that made way for another tab's sync, which changes
   nothing, so that this tab tries again. After a failure the next sync
   comes later, by like-minded's waits."
   [store {:keys [library report] :as synced}]
@@ -105,26 +111,73 @@
     (app-library/change! store {:operation [:devices/describe
                                             {:name (devices/default-name js/navigator.userAgent)}]})))
 
+(declare pull!)
+
+(defn schedule-pull!
+  "Set the timer for the next pull into the library in `store`, a few
+  seconds from now, as a sync or a pull ends. It sets none while the page
+  is hidden or the library can't sync, nor after a sync or a pull that
+  failed, which the next sync tries again."
+  [store]
+  (runtime/cancel! ::pull)
+  (let [{:keys [library] :as state} @store
+        now (js/Date.)]
+    (when-let [next-one (and (runtime/visible?)
+                             (ready? state)
+                             (library/next-pull library {:pulled now}))]
+      (runtime/later! ::pull (- (inst-ms next-one) (inst-ms now)) #(pull! store)))))
+
+;; Two devices that each sync when the other wrote would write in turn:
+;; one change took three writes before both were quiet (measured on
+;; 2026-12-26), and while an episode plays, they'd never be. So a page
+;; only reads between its syncs, which with nothing new is one listing of
+;; the folder, and what it read goes out with its next sync.
+(defn pull!
+  "A promise of pulling what the listener's other devices wrote into the
+  library in `store`, without writing, and of pulling again later. It's
+  nil while the page is hidden, the library can't sync, or a sync or a
+  pull is under way, since a sync pulls too."
+  [store]
+  (let [{given :library :as state} @store]
+    (when (and (ready? state) (runtime/visible?) (not @running) (not @pulling))
+      (reset! pulling
+              (-> (library/pull! given [(backend (devices/way state))])
+                  (.then (fn [{:keys [library] :as pulled}]
+                           ;; a pull that brought nothing leaves nothing to
+                           ;; merge or save
+                           (when (not= library given)
+                             (finished! store pulled)
+                             (schedule! store)
+                             (refresh/refresh-if-due! store))
+                           (schedule-pull! store)))
+                  (.catch (fn [e]
+                            (tel/log! {:level :error :id :library/pull-failed :error e}
+                                      "The library didn't pull")))
+                  (.finally #(reset! pulling nil)))))))
+
 ;; podcast-clj's guide, Sync the listeners of a website: the other devices
 ;; get only what the browser has stored, whose stamps are in order
 ;; https://github.com/simongray/podcast-clj/blob/master/doc/building-an-app.md#sync-the-listeners-of-a-website
 (defn sync!
   "A promise of syncing the library in `store` with the listener's other
   devices, or of this tab's sync under way, which resolves to how it
-  went, as finished! has it. It's nil while the library can't sync."
+  went, as finished! has it. It's nil while the library can't sync. A
+  pull under way ends first, since one step of a device runs at a time."
   [store]
   (let [state @store]
     (when (ready? state)
       (or @running
           (do (named! store)
               (reset! running
-                      (-> (app-library/caught-up! store)
+                      (-> (js/Promise.resolve @pulling)
+                          (.then #(app-library/caught-up! store))
                           (.then #(app-library/save! store))
                           (.then #(library/sync! (:library @app-library/known)
                                                  [(backend (devices/way state))]))
                           (.then (fn [synced]
                                    (let [outcome (finished! store synced)]
                                      (schedule! store)
+                                     (schedule-pull! store)
                                      (refresh/refresh-if-due! store)
                                      outcome)))
                           (.catch (fn [e]
@@ -154,7 +207,7 @@
         said  #(swap! store assoc :settings-status {:group :sync :text %})]
     (when (ready? state)
       (said "Stopping…")
-      (-> (js/Promise.resolve @running)
+      (-> (js/Promise.all #js [@running @pulling])
           (.then #(app-library/caught-up! store))
           (.then #(app-library/save! store))
           (.then #(library/leave! (:library @app-library/known) [(backend (devices/way state))]))
@@ -220,7 +273,7 @@
 (defn start!
   "Sync the library in `store` now, and from now on whenever the page is
   shown again, whenever it's hidden with a change that hasn't synced, and
-  whenever a sync is due."
+  whenever a sync is due. Each sync starts the pulls that follow it."
   [store]
   (runtime/watch! store ::changes (fn [old new] (changed! store old new)))
   (runtime/on-visible! #(sync! store))

@@ -1,7 +1,8 @@
 // Two browsers are two of the listener's devices. Each syncs its library
 // through the sync folder that the server keeps at /dav/: as it starts, a
 // few seconds after a change, when its page is shown again, and when it's
-// hidden with a change that hasn't synced.
+// hidden with a change that hasn't synced. Between its syncs, a page that's
+// visible reads what the other wrote every few seconds.
 //
 // The test opens a server of its own, with a sync folder for this browser
 // alone (playwright.config.mjs), under the full address of each page.
@@ -60,6 +61,8 @@ test('a second device takes up what the first subscribed to, queued and played',
   // The second device plays the episode for a while, in a page that loaded
   // with the show's feed, so that its player has the episode. Its page is
   // hidden as it plays, e.g. as a phone is locked, which syncs where it is.
+  // The first device's page is hidden meanwhile, so that it reads nothing.
+  await seemHidden(page, true);
   await other.reload();
   const player = other.getByRole('region', { name: 'Player' });
   await player.getByRole('button', { name: 'Play', exact: true }).click();
@@ -73,7 +76,7 @@ test('a second device takes up what the first subscribed to, queued and played',
   // still 0, which keeps it at 0.
   if (testInfo.project.name !== 'webkit' || process.platform !== 'linux') {
     await expect(async () => {
-      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await seemHidden(page, false);
       expect(await position(page)).toBeGreaterThan(1);
     }).toPass({ timeout: 45_000 });
     expect(await position(page)).toBeLessThan(30);
@@ -104,16 +107,15 @@ test('a second device takes up what the first subscribed to, queued and played',
   await expect(group.getByRole('status')).toHaveText('Synced.');
   await expect(name).toHaveValue('Study');
 
-  // and it removes the second device, which no longer syncs once it hears
+  // and it removes the second device, whose open page hears of it within
+  // seconds, without loading again, and no longer syncs
   await remove.click();
   await expect(group.getByRole('status')).toHaveText(/^Removed .+\.$/);
   await expect(remove).toHaveCount(0);
   await group.getByRole('button', { name: 'Sync now' }).click();
   await expect(group.getByRole('status')).toHaveText('Synced.');
-  await expect(async () => {
-    await other.goto(`${origin}/settings`);
-    await expect(other.getByRole('button', { name: 'Sync again' })).toBeVisible({ timeout: 5_000 });
-  }).toPass({ timeout: 45_000 });
+  await navLink(other, 'Settings').click();
+  await expect(other.getByRole('button', { name: 'Sync again' })).toBeVisible({ timeout: 45_000 });
 
   expect(errors, 'the errors that the second device threw').toEqual([]);
   await context.close();

@@ -16,7 +16,7 @@
  ;; until their next releases. html-pieces is named here too, since
  ;; websub-clj, below podcast-clj, asks for the last release of it.
  :deps  {dk.simongray/podcast-clj {:git/url "https://github.com/simongray/podcast-clj"
-                                   :git/sha "ee1122bce5f2900b0527fcd92e424ecb4ac0eec0"}
+                                   :git/sha "fefe69e7febfbe5652a00a0449861d8fe15b5eb7"}
          dk.simongray/html-pieces {:git/url "https://github.com/simongray/html-pieces"
                                    :git/sha "da5666191242149d2e5d6f10e73bdd399d85b6f0"}
          ;; play-nice comes from the commit that leaves an element's seekable
@@ -32,11 +32,11 @@
          com.taoensso/telemere    {:mvn/version "1.4.0"}
          ;; the caches of searches and shows and the id of the browser, and
          ;; the cache mode of their requests, which the app requires itself.
-         ;; like-minded comes from the commit that hashes a cache's keys
-         ;; without SubtleCrypto, so that the caches work over plain HTTP,
-         ;; until its next release.
+         ;; like-minded comes from the commit of its master that podcast-clj
+         ;; names, until its next release. It hashes a cache's keys without
+         ;; SubtleCrypto, so that the caches work over plain HTTP.
          dk.simongray/like-minded {:git/url "https://github.com/simongray/like-minded"
-                                   :git/sha "96fbe2144c638bf0d11f96d60948d87c97fdcacd"}
+                                   :git/sha "f79c3a5c7be1e575439424c08d2f11e83fba561c"}
          dk.simongray/wary-fetch  {:mvn/version "0.16.1"}
          ;; what the app's server tells the page, as transit
          com.cognitect/transit-cljs {:mvn/version "0.8.280"}}

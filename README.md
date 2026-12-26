@@ -139,8 +139,10 @@ subscriptions, queue, inbox, play progress and most settings through a
 folder on the server, `.cache/sync`: when the app starts, when you come
 back to its page, a few seconds after a change, and when you leave the
 page before a change has synced. While an episode plays, its position
-changes all the time, so the syncs are five minutes apart. Each device
-fetches the feeds itself. The server that
+changes all the time, so the syncs are five minutes apart. Between its
+syncs, a page that's in view reads what your other devices wrote every
+15 seconds, so their changes show without a reload. Each device fetches
+the feeds itself. The server that
 `(start!)` and `(listen!)` run keeps a sync folder too, so the browsers on
 your own machine sync with each other.
 

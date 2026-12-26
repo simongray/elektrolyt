@@ -28,7 +28,7 @@ you want one.
 
 ## Where it stands
 
-Stages 1 to 3 are built, and the page treats the server's folder as one
+Stages 1 to 4 are built, and the page treats the server's folder as one
 of several [ways to sync](#ways-to-sync). These things differ from the plan
 below:
 
@@ -71,6 +71,13 @@ below:
   closing a tab within seconds of a change still leaves that change to
   the next start. The small document of [stage 5](#stage-5-playing-elsewhere)
   would fit, which is where a request that outlives its page belongs.
+- **Between its syncs, a visible page only reads.** Had it synced whenever
+  the listing showed a changed document, two open devices would write in
+  turn: one change took three writes before both were quiet, and while an
+  episode plays they'd never be. So every 15 seconds the page pulls, which
+  is one listing when nothing is new, and what it read goes out with its
+  next sync. The wait is like-minded's, whose `pull!` and `next-pull`
+  podcast-clj's library has too.
 
 
 ## Ways to sync
@@ -330,8 +337,6 @@ store of its own in like-minded.
 
 - **One playback.** In stage 5, should Play here pause the other device,
   like it pauses another tab, or may two devices play at once?
-- **Stage 4.** Is a listing every 15 seconds fine, or would you rather put
-  the Pi behind HTTPS and have the server push?
 - **Stage 9.** Do you want it at all? Without it, AntennaPod stays out,
   and stage 7 stays possible.
 - **Order.** Stages 6, 7 and 8 depend on nothing between them and can
