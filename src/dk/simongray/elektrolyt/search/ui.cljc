@@ -100,13 +100,23 @@
 ;; https://www.scottohara.me/blog/2022/02/05/are-we-live.html
 (defn status-line
   "The status line of the `search` for `q`, on the page even before the
-  search starts."
-  [q search]
-  (if (some-> search search/searching?)
-    ;; a line of its own still, so that the lists don't move once it sums
-    ;; them up
-    [:p.searching {:role "status"} [:span.visually-hidden (status-text q search)]]
-    [:p {:role "status"} (status-text q search)]))
+  search starts. A search of the directories has it for a screen reader
+  alone."
+  [q {:keys [lists] :as search}]
+  (let [text (status-text q search)]
+    (cond
+      ;; The jump row and each list show what the directories found. The
+      ;; sentence that sums them up wraps on a phone, so on the page it
+      ;; would move the lists as the last directory answers.
+      lists
+      [:p.visually-hidden {:role "status"} text]
+
+      ;; the search of a link holds the line that its count of feeds takes
+      (some-> search search/searching?)
+      [:p.searching {:role "status"} [:span.visually-hidden text]]
+
+      :else
+      [:p {:role "status"} text])))
 
 (defn show-link
   "The link to the page of the show in the search `result`, which fetches

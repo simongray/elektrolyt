@@ -83,6 +83,23 @@ test('each directory answers in a list of its own, which stays where it appeared
   expect(shown.x + shown.width).toBeLessThanOrEqual(page.viewportSize().width + 1);
 });
 
+// On a phone the sentence that sums the directories up wraps, so on the
+// page it would move the lists as the last directory answers.
+test('on a phone, a list stays where it appeared as the last directory answers', async ({ page, context }) => {
+  await directories(context, 1500);
+  await page.setViewportSize({ width: 375, height: 700 });
+  const main = page.getByRole('main');
+  await page.goto('/search?q=delta+green');
+
+  const first = main.getByRole('heading', { name: 'Delta Green Stories', level: 3 });
+  await expect(first).toBeVisible();
+  const before = await first.boundingBox();
+
+  await expect(main.getByRole('status').first())
+    .toHaveText('Found 2 shows in Apple Podcasts, 1 in fyyd and 0 in drpodcast.nu.');
+  expect(await first.boundingBox(), "Apple's list didn't move as the search was summed up").toEqual(before);
+});
+
 test('a jump brings the whole of a list into view, where the row is too narrow for them all', async ({ page, context }) => {
   await directories(context, 0);
   await page.setViewportSize({ width: 900, height: 700 });
