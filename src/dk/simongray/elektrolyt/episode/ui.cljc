@@ -210,12 +210,16 @@
   "The header of the article of the episode `page` in `state`: the
   `heading` with its show, the artwork, the facts, the last of which marks
   it played, and the buttons that play and queue it."
-  [state heading {:keys [id show language numbering published explicit? ai-content? supplement]
+  [state heading {:keys [id title show language numbering published explicit? ai-content? supplement]
                   :as   page}]
   (let [entry    (player/entry (:library state) id)
         ;; as the player has it: what it measured, then the files, then the feed
         duration (or (:duration entry) (get-in state [:episodes id :result :duration]) (:duration page))]
-    [:header.episode-intro
+    ;; On a phone the title is beside the artwork, where most titles of
+    ;; more than 60 characters take five lines or more, so the layout puts
+    ;; such a title across the page (layout.css). Of 80 titles of four
+    ;; shows, 24 were that long.
+    [(if (< 60 (count title)) :header.episode-intro.long-title :header.episode-intro)
      [:hgroup heading [:p [:a {:href (:href show) :lang (text/lang language)} (:title show)]]]
      (artwork/img page 256 (merge {:fetchpriority "high" :sizes artwork/intro-sizes :under true}
                                   (colors/placeholder state page)))

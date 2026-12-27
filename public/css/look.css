@@ -466,6 +466,32 @@ button.primary:active {
   }
 }
 
+/* The one thing to do on a page with nothing on it yet has the look of a
+   filled button, so that it stands out on the bare page. It stays a link,
+   since it leads to another page. */
+a.action {
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  font-weight: var(--weight-strong);
+  color: var(--accent-ink);
+  text-decoration: none;
+  background: var(--grain) 0 0 / var(--grain-size), var(--accent);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  box-shadow: var(--raised);
+}
+
+a.action:focus-visible,
+a.action:active {
+  background: var(--grain) 0 0 / var(--grain-size), var(--seed-accent-hover);
+}
+
+@media (hover: hover) {
+  a.action:hover {
+    background: var(--grain) 0 0 / var(--grain-size), var(--seed-accent-hover);
+  }
+}
+
 /* A heading that opens what's below it: its own words, with a caret
    after them that faces down while it's closed and up once it's open */
 button.disclosure {

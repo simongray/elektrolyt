@@ -80,15 +80,25 @@
 
 (defn content
   "The content of Home in `state`: the queue, the picks and then About, or
-  About first for a listener with no shows yet."
+  About first for a listener with no shows yet.
+
+  In two columns, About goes under the shorter of the two lists, which is
+  the picks beside a queue and the queue's text when it's empty
+  (layout.css)."
   [{:keys [library build] :as state}]
-  (let [lists (when library
-                [:div.columns
-                 (up-next state)
-                 (picks-ui/kept-section state picks-section (picks/kept state [:home]))])
-        app   (about build)]
-    ;; the subscriptions alone, since the Library page's shows count every
-    ;; episode, and the profile changes at each position report
-    (if (empty? (some-> library :profile profile/subscriptions))
-      (list app lists)
-      (list lists app))))
+  (let [app (about build)]
+    (if-not library
+      app
+      (let [queue (up-next state)
+            picks (picks-ui/kept-section state picks-section (picks/kept state [:home]))]
+        (cond
+          ;; the subscriptions alone, since the Library page's shows count
+          ;; every episode, and the profile changes at each position report
+          (empty? (some-> library :profile profile/subscriptions))
+          (list app [:div.columns queue picks])
+
+          (empty? (:episodes (queue/view library)))
+          [:div.columns.first-short queue picks app]
+
+          :else
+          [:div.columns queue picks app])))))

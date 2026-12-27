@@ -1,6 +1,6 @@
 // The shell around every page: the header, the navigation and the player.
 
-import { test, expect, navLink, showPath, showTitle } from './fixtures.mjs';
+import { test, expect, episodePath, episodes, navLink, showPath, showTitle, subscribed } from './fixtures.mjs';
 
 /** Where the main content starts, and how wide the rail is, on the `page`. */
 function shell(page) {
@@ -89,6 +89,59 @@ test('the grain lies on a paper inside main, as tall as main on a short page', a
   expect(main, 'main without a background').toBe('none');
   expect(paper).toContain('grain');
   expect(paperHeight).toBeGreaterThanOrEqual(mainHeight);
+});
+
+// About is a few lines, so in two columns it goes under the shorter of
+// the two lists: an empty queue's text, or the picks beside a queue.
+test("in two columns, Home's About is under the shorter list", async ({ page }) => {
+  const main = page.getByRole('main');
+  const heading = name => main.getByRole('heading', { name, level: 2 }).boundingBox();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(showPath);
+  await main.getByRole('button', { name: `Subscribe to ${showTitle}` }).click();
+  await expect(main.getByRole('button', { name: `Unsubscribe from ${showTitle}` })).toBeVisible();
+  await subscribed(page);
+
+  await navLink(page, 'Home').click();
+  await expect(main.getByText('Nothing in the queue.')).toBeVisible();
+  const [queue, picks, about] = [await heading('Up next'), await heading('You might like'), await heading('About')];
+  expect(picks.x, 'the picks beside the queue').toBeGreaterThan(queue.x);
+  expect(picks.y).toBe(queue.y);
+  expect(about.x, "About under an empty queue's text").toBe(queue.x);
+  expect(about.y).toBeGreaterThan(queue.y);
+
+  await page.goto(episodePath(episodes[0]));
+  await main.getByRole('button', { name: 'Play last', exact: true }).click();
+  await navLink(page, 'Home').click();
+  await expect(main.getByRole('link', { name: episodes[0].title })).toBeVisible();
+  const [besideQueue, underPicks] = [await heading('You might like'), await heading('About')];
+  expect(underPicks.x, 'and under the picks beside a queue').toBe(besideQueue.x);
+  expect(underPicks.y).toBeGreaterThan(besideQueue.y);
+});
+
+// Two columns of a measure are 1,200 px wide, and a show's article 952. In
+// a wider window what's left over goes to both sides of them, rather than
+// all to the side away from the rail.
+test('in a wide window, a page that stops growing is in the middle of the paper', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const main = page.getByRole('main');
+  const margins = selector => main.evaluate((m, s) => {
+    const paper = m.querySelector('.paper').getBoundingClientRect();
+    const box = m.querySelector(s).getBoundingClientRect();
+    return [box.left - paper.left, paper.right - box.right].map(Math.round);
+  }, selector);
+
+  await page.goto('/');
+  await expect(main.getByRole('heading', { name: 'Up next' })).toBeVisible();
+  const [left, right] = await margins('.columns');
+  expect(left, 'as much room before the columns as after them').toBe(right);
+  expect(left).toBeGreaterThan(200);
+
+  await page.goto(showPath);
+  await expect(main.getByRole('heading', { name: showTitle, level: 1 })).toBeVisible();
+  const [before, after] = await margins('.with-details');
+  expect(before, "and around a show's article").toBe(after);
+  expect(before).toBeGreaterThan(left);
 });
 
 test('the frame of the page shows while the app starts, and a tap in it opens that page', async ({ page }) => {

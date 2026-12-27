@@ -236,15 +236,15 @@ test('a worker that failed to load starts again at the next fetch', async ({ pag
 // at the end of one line or the start of the next. Each fact has a dot
 // before it now, and the one that starts a line is cut off (layout.css),
 // which a hit test at the dot's place shows.
-test("on a phone, an episode's facts wrap with a dot only between two on the same line", async ({ page, show }) => {
-  // beside the artwork, where the facts have the least room
-  await withArtwork(page, show);
-  await page.setViewportSize({ width: 320, height: 700 });
+test("on a phone, an episode's facts wrap with a dot only between two on the same line", async ({ page }) => {
+  // on a screen narrower than any phone's, where the episode's few facts
+  // take two lines, which more facts take on a phone
+  await page.setViewportSize({ width: 200, height: 700 });
   await page.goto(episodePath(episodes[0]));
   const main = page.getByRole('main');
   await expect(main.getByLabel('Done')).toBeVisible();
   const facts = await main.locator('.episode-intro > .facts').evaluate(line => {
-    const column = line.parentElement.querySelector('hgroup').getBoundingClientRect().left;
+    const column = line.parentElement.querySelector('.episode-actions').getBoundingClientRect().left;
     return [...line.querySelectorAll(':scope > .fact')].map((fact, i, all) => {
       const box = fact.getBoundingClientRect();
       const dot = parseFloat(getComputedStyle(fact, '::before').inlineSize);
@@ -263,14 +263,14 @@ test("on a phone, an episode's facts wrap with a dot only between two on the sam
     expect(fact.dot, 'a dot before the fact, unless it starts a line').toBe(!fact.starts);
   }
   for (const fact of starts) {
-    expect(Math.abs(fact.indent), 'each line starts where the title above does').toBeLessThan(1);
+    expect(Math.abs(fact.indent), 'each line starts where the buttons below do').toBeLessThan(1);
   }
 });
 
 // A listener knows a show by its artwork, so a phone shows it as a cover
 // across the page, between the title and the description. An episode's
 // artwork is often its show's again, and stays beside the title, with the
-// buttons in a row below them both.
+// facts on a line below them both and the buttons on the next.
 test("on a phone, a show's artwork is a cover across the page below its title, and an episode's is beside its title", async ({ page, show }) => {
   await withArtwork(page, show);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -287,12 +287,44 @@ test("on a phone, a show's artwork is a cover across the page below its title, a
 
   await page.goto(episodePath(episodes[0]));
   const artwork = await box('.episode-intro > img');
-  const title = await box('.episode-intro h1');
+  const title = await box('.episode-intro > hgroup');
+  const facts = await box('.episode-intro > .facts');
   const buttons = await box('.episode-actions');
   expect(title.x, 'the title beside the artwork').toBeGreaterThan(artwork.x + artwork.width);
   expect(Math.abs(title.y - artwork.y)).toBeLessThan(1);
+  expect(facts.y, 'the facts below them both')
+    .toBeGreaterThanOrEqual(Math.max(artwork.y + artwork.height, title.y + title.height));
   expect(buttons.x, 'the buttons across the page').toBe(artwork.x);
-  expect(buttons.y).toBeGreaterThanOrEqual(artwork.y + artwork.height);
+  expect(buttons.y).toBeGreaterThanOrEqual(facts.y + facts.height);
+});
+
+// Beside the artwork, most titles of more than 60 characters take five
+// lines or more, so such a title goes across the page, and the facts and
+// the buttons are beside the artwork in its place.
+test('on a phone, a long title goes across the page, above the artwork', async ({ page, show }) => {
+  const long = {
+    guid: 'test-episode-long',
+    title: 'An episode whose title goes on for well over sixty characters in all',
+    published: '2026-10-20T08:00:00Z',
+  };
+  expect(long.title.length).toBeGreaterThan(60);
+  show.publish(long);
+  await withArtwork(page, show);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(episodePath(long));
+  const main = page.getByRole('main');
+  await expect(main.getByLabel('Done')).toBeVisible();
+  const box = selector => main.locator(selector).boundingBox();
+
+  const header = await box('.episode-intro');
+  const title = await box('.episode-intro > hgroup');
+  const artwork = await box('.episode-intro > img');
+  const buttons = await box('.episode-actions');
+  expect([title.x, title.width].map(Math.round), 'the title across the page')
+    .toEqual([header.x, header.width].map(Math.round));
+  expect(artwork.y).toBeGreaterThanOrEqual(title.y + title.height);
+  expect(buttons.x, 'the buttons beside the artwork').toBeGreaterThan(artwork.x + artwork.width);
+  expect(buttons.y + buttons.height, 'ending no lower than it').toBeLessThanOrEqual(artwork.y + artwork.height + 1);
 });
 
 test('a header without artwork keeps no column for it, on a phone or a wider screen', async ({ page }) => {

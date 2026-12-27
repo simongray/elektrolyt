@@ -119,7 +119,7 @@
 (def empty-inbox
   "The text of an empty inbox."
   (list
-   [:p "No new episodes."]
+   [:p.empty "No new episodes."]
    [:p "The new episodes of the shows in your "
     [:a {:href (routes/href :route/library)} "Library"] " arrive here."]))
 

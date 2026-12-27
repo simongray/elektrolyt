@@ -25,8 +25,32 @@ test('the shows take the room under one line of choices, which wraps on a phone'
   expect(width).toBeGreaterThan(inbox.width);
 
   await page.setViewportSize({ width: 320, height: 700 });
-  expect(await middle(check)).toBeGreaterThan(await middle(sort));
+  const list = await shows.boundingBox();
+  expect(await middle(check), 'on a phone it comes after the shows').toBeGreaterThan(list.y + list.height);
+  expect(await sort.boundingBox().then(box => box.y + box.height), 'with one row of choices before them')
+    .toBeLessThanOrEqual(list.y);
   expect(await main.evaluate(m => m.scrollWidth <= m.clientWidth), 'with nothing wider than the phone').toBe(true);
+});
+
+// A page with nothing on it says so and offers the way to fill it, at the
+// title's edge on a phone and in the middle of the paper in a wider window.
+test('an empty Library says so, with a link to Search', async ({ page }) => {
+  const main = page.getByRole('main');
+  const link = main.getByRole('link', { name: 'Search for shows' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/library');
+  await expect(main.getByText('No shows yet.')).toBeVisible();
+  const [title, phone] = [await main.getByRole('heading', { level: 1 }).boundingBox(), await link.boundingBox()];
+  expect(phone.x, "at the title's edge on a phone").toBe(title.x);
+  expect(phone.y, 'well below the title').toBeGreaterThan(title.y + title.height + 40);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const [paper, wide] = [await main.locator('.paper').boundingBox(), await link.boundingBox()];
+  expect(Math.abs(wide.x + wide.width / 2 - paper.x - paper.width / 2), 'in the middle of a wider window')
+    .toBeLessThan(1);
+
+  await link.click();
+  await expect(main.getByRole('heading', { level: 1, name: 'Search' })).toBeVisible();
 });
 
 test('checking for new episodes marks the shows busy, then says what it found', async ({ page, show }) => {

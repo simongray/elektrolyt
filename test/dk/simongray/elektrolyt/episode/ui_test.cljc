@@ -173,6 +173,15 @@
         (is (= ["Episode 2: The Present" "A Show"] (map text-of (rest (second header))))
             "its header beginning with its heading, and its show as the subtitle")))))
 
+(deftest a-long-title-across-the-page
+  (let [state (episode-page nil)
+        page  (episode-ui/route-page state)
+        tag   #(first (episode-ui/intro state [:h1 %] (assoc page :title %)))]
+    (is (= :header.episode-intro (tag (apply str (repeat 60 "a"))))
+        "beside the artwork up to 60 characters")
+    (is (= :header.episode-intro.long-title (tag (apply str (repeat 61 "a"))))
+        "and marked for the layout past them")))
+
 (deftest an-episode-in-its-shows-language
   (let [x (ui/page (assoc-in (episode-page nil) [:feeds episode-test/url :feed :rss/language] "de"))]
     (is (= "de" (lang-of :h1 x)) "its title")

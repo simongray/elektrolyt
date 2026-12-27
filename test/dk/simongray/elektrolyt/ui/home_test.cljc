@@ -40,6 +40,15 @@
       "including a show whose feed isn't fetched yet")
   (is (= ["About"] (headings {})) "and alone without the library"))
 
+(deftest about-under-the-shorter-list
+  (let [about [:section {:aria-labelledby "about"}]]
+    (is (= [:div.columns.first-short about]
+           ((juxt first #(subvec (nth % 3) 0 2)) (home/content (state false))))
+        "in the columns, marked to go under an empty queue's text")
+    (is (= [:div.columns about]
+           ((juxt first #(subvec (nth % 3) 0 2)) (home/content (state true 1 2))))
+        "and under the picks beside a queue")))
+
 (deftest no-counting-of-episodes
   (with-redefs [shows/all-shows #(throw (ex-info "counted the episodes" {}))]
     (is (= ["Up next" "You might like" "About"] (headings (state false))))))

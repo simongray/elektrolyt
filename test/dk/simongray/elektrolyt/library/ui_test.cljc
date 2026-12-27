@@ -40,4 +40,6 @@
 (deftest an-empty-library
   (let [x (library-ui/content {:library (library/make "test")})]
     (is (re-find #"No shows yet" (text-of x)))
+    (is (= [{:href "/search"} "Search for shows"] (rest (first (elements :a.action x))))
+        "with the way to fill it")
     (is (empty? (elements :ul x)))))

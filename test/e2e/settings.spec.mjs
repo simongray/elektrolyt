@@ -52,7 +52,8 @@ test('the groups sit in two columns where there is room, and in one on a phone',
   expect(narrowSearch.y).toBeGreaterThan(narrowAppearance.y);
   expect(await main.evaluate(m => m.scrollWidth <= m.clientWidth), 'with nothing wider than the phone').toBe(true);
   const [label, select] = [await main.getByText('Contrast').boundingBox(), await main.getByLabel('Contrast').boundingBox()];
-  expect(select.y, "a select's label above it").toBeGreaterThan(label.y + label.height - 1);
+  expect(select.x, "a select at the end of its label's line").toBeGreaterThan(label.x + label.width);
+  expect(Math.abs(select.y + select.height / 2 - label.y - label.height / 2)).toBeLessThan(select.height / 2);
 });
 
 test('the keyboard goes down one column and then the other, and finds the file picker', async ({ page }) => {

@@ -70,10 +70,12 @@
   [{:keys [library refresh-status] :as state}]
   (let [all (shows/all-shows library)]
     (if (empty? all)
+      ;; NN/g, empty states: say that it's empty, and offer the way to
+      ;; fill it as a direct action
+      ;; https://www.nngroup.com/articles/empty-state-interface-design/
       (list
-       [:p "No shows yet."]
-       [:p "Find shows to subscribe to with "
-        [:a {:href (routes/href :route/search)} "Search"] "."])
+       [:p.empty "No shows yet."]
+       [:a.action {:href (routes/href :route/search)} "Search for shows"])
       (list
        (inbox-ui/section state)
        ;; tiles aren't lines of reading text, so they take the room
