@@ -215,15 +215,9 @@
 ;; https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo
 ;; https://html.spec.whatwg.org/multipage/interaction.html#dom-focusoptions-focusvisible
 (defonce ^{:doc "Whether the listener's last press was of a pointer, not
-  of a key."}
+  of a key, which the app keeps up to date as it starts."}
   by-pointer?
   (atom false))
-
-(defn follow-presses!
-  "Keep track of whether the listener last pressed a pointer or a key."
-  []
-  (.addEventListener js/document "pointerdown" #(reset! by-pointer? true) true)
-  (.addEventListener js/document "keydown" #(reset! by-pointer? false) true))
 
 (defn focus-on!
   "Move the focus to the `heading`, without scrolling to it when `still?`,

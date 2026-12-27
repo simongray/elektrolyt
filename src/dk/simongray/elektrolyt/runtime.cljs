@@ -261,6 +261,13 @@
   [f]
   (.addEventListener js/document "transitionend" #(f (.-target %))))
 
+(defn on-press!
+  "Call `f` with true at each press of a pointer in the document, and with
+  false at each press of a key."
+  [f]
+  (.addEventListener js/document "pointerdown" (fn [_] (f true)) true)
+  (.addEventListener js/document "keydown" (fn [_] (f false)) true))
+
 (defn follow-history!
   "Follow the window's history with the reitit `router` and `opts`,
   calling `on-navigate` with each match, the current one first."
