@@ -200,12 +200,21 @@ time,
 /* The navigation lies on a paper of its own, as a book's contents would:
    the paper's grain, in a tone of the label's colour of the page that
    it's on, or else of the colour of the show that the page is about, as
-   its links are. Wider than a phone it's a rail beside the text, and the
-   two papers meet with no line between them. On a phone it's a tab bar at
-   the top. */
+   its links are. Wider than a phone it's a rail beside the text, and on a
+   phone a tab bar at the top. It stays where it is as the page scrolls,
+   as the player does, so it has the player's faint shadow on the edge
+   that the page passes: under a tab bar, and beside the rail. */
 .shell > nav {
+  z-index: 1;
   background: var(--grain) 0 0 / var(--grain-size),
               color-mix(in oklab, var(--label, var(--seed-accent)) 7%, var(--paper));
+  box-shadow: 0 3px 5px -2px oklch(0% 0 0 / 0.3);
+}
+
+@media (min-width: 37.5em) {
+  .shell > nav {
+    box-shadow: 3px 0 5px -2px oklch(0% 0 0 / 0.3);
+  }
 }
 
 /* Each page's label in its page's colour, a tone of it that reads as text
@@ -281,8 +290,8 @@ time,
 
 @media (width < 37.5em) {
   .shell > nav a[aria-current]::after {
-    inset-inline: calc(50% - 12px);
-    inset-block-end: 5px;
+    inset-inline: calc(50% - 16px);
+    inset-block-end: 7px;
     border-top: 2px solid;
   }
 }
@@ -467,8 +476,10 @@ button.disclosure {
   border: 0;
 }
 
-button.disclosure:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  button.disclosure:hover {
+    color: var(--ink);
+  }
 }
 
 button.disclosure:is(:hover, :focus-visible, :active) {
@@ -968,6 +979,9 @@ hgroup > p {
              radial-gradient(in oklab farthest-side at 100% 100%, var(--corner-3), transparent),
              radial-gradient(in oklab farthest-side at 0 100%, var(--corner-4), transparent),
              var(--corner-1);
+  --tinted: var(--grain) 0 0 / var(--grain-size),
+            linear-gradient(var(--accent-soft), var(--accent-soft)),
+            var(--corners);
   font-weight: normal;
   text-decoration: none;
   border-radius: 0;
@@ -975,13 +989,19 @@ hgroup > p {
   background-origin: border-box;
 }
 
-.player-next:is(:hover, :focus-visible, :active),
+.player-next:is(:focus-visible, :active),
 .player-next[aria-expanded="true"] {
-  background: var(--grain) 0 0 / var(--grain-size),
-              linear-gradient(var(--accent-soft), var(--accent-soft)),
-              var(--corners);
+  background: var(--tinted);
   background-origin: border-box;
   box-shadow: none;
+}
+
+@media (hover: hover) {
+  .player-next:hover {
+    background: var(--tinted);
+    background-origin: border-box;
+    box-shadow: none;
+  }
 }
 
 /* A stack's pile askew, as the Dock piles a folder's items, each artwork
@@ -1086,8 +1106,14 @@ hgroup > p {
   filter: var(--icon-halo);
 }
 
-.stack-item:is(:hover, :focus-visible) .stack-artwork .icon {
+.stack-item:focus-visible .stack-artwork .icon {
   scale: 1.15;
+}
+
+@media (hover: hover) {
+  .stack-item:hover .stack-artwork .icon {
+    scale: 1.15;
+  }
 }
 
 /* A menu's list (ui/menu.cljc), a panel like the volume's: a piece of what

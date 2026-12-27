@@ -11,8 +11,12 @@
   (let [x (home/up-next (state true 1 2 3 4))]
     (is (= ["Episode 1" "Episode 2" "Episode 3" "Episode 4"] (map text-of (elements :h3 x)))
         "what plays and the next three")
-    (is (re-find #"Now playing.*A Show" (text-of (first (elements :article.queue-episode x))))
-        "marked as playing")
+    (is (re-find #"Paused.*A Show" (text-of (first (elements :article.queue-episode x))))
+        "marked as paused while the player has it and doesn't play")
+    (is (re-find #"Now playing.*A Show"
+                 (text-of (first (elements :article.queue-episode
+                                           (home/up-next (assoc-in (state true 1 2) [:player :media :paused] false))))))
+        "and as playing while it plays")
     (is (= "The whole queue: 4 episodes, 40m" (text-of (elements :p.list-more x)))
         "and a link to the whole queue")
     (is (= "/queue" (:href (second (first (elements :a (elements :p.list-more x))))))))

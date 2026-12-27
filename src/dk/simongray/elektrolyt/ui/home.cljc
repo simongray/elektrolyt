@@ -12,6 +12,7 @@
             [dk.simongray.elektrolyt.library.picks.ui :as picks-ui]
             [dk.simongray.elektrolyt.library.queue :as queue]
             [dk.simongray.elektrolyt.library.queue.ui :as queue-ui]
+            [dk.simongray.elektrolyt.player :as player]
             [dk.simongray.elektrolyt.ui.lists :as lists-ui]
             [dk.simongray.elektrolyt.ui.time :as time-ui]))
 
@@ -23,10 +24,14 @@
 (defn up-next
   "The section with the start of the queue in `state` and a link to the
   Queue page, or the text of an empty queue. The first episode is marked
-  Now playing while the player has it."
-  [{:keys [library] :as state}]
+  while the player has it: Now playing while it plays, in this tab, in
+  another or on another device, and else Paused."
+  [{:keys [library player] :as state}]
   (let [episodes (:episodes (queue/view library))
-        playing  (:id (queue/current state))]
+        playing  (:id (queue/current state))
+        mark     (if (or (player/playing player playing) (player/another-device player))
+                   "Now playing"
+                   "Paused")]
     [:section {:aria-labelledby "home-queue"}
      [:h2#home-queue {:tabindex -1} "Up next"]
      (if (empty? episodes)
@@ -36,7 +41,7 @@
          (for [{:keys [id] :as episode} (take queue-count episodes)]
            [:li {:replicant/key (pr-str id)}
             [:article.queue-episode
-             (queue-ui/row state episode (when (= playing id) ["Now playing"]))]])]
+             (queue-ui/row state episode (when (= playing id) [mark]))]])]
         (lists-ui/more :route/queue "The whole queue" (queue-ui/summary episodes))))]))
 
 (def picks-section

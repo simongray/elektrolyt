@@ -366,6 +366,21 @@ main :is(h2, h3)[tabindex="-1"] {
   height: 24px;
 }
 
+/* A tab has an icon as large as the player's in a taller bar, which a
+   thumb finds sooner. On an iPhone, the blur that Safari lays over the
+   top of a page covered the top of the smaller icons of a lower bar; the
+   Simulator doesn't draw that blur. */
+@media (width < 37.5em) {
+  .shell > nav a {
+    min-height: 56px;
+  }
+
+  .shell > nav .icon {
+    width: var(--icon-alone);
+    height: var(--icon-alone);
+  }
+}
+
 /* A tab, and a link of the rail until it has room for its titles, shows
    its page's icon alone, and its title only to a screen reader */
 @media (width < 50em) {
@@ -744,17 +759,20 @@ main h1,
 /* The box that marks an episode done, last in its line of facts: it stays
    on one line with its word, and the two are a target taller than the
    line without moving it, past the 24 px of WCAG 2.2, SC 2.5.8 Target
-   Size (Minimum) */
+   Size (Minimum). The word keeps to the baseline of the facts, and the
+   box is in the middle of its line, since a box's own baseline differs by
+   browser: Safari on iOS hung it well below the word. */
 .episode-intro p label {
-  display: inline-block;
+  display: inline-flex;
+  align-items: baseline;
   margin-block: -0.3em;
   padding-block: 0.3em;
   white-space: nowrap;
 }
 
 .episode-intro p input[type="checkbox"] {
+  align-self: center;
   margin: 0 0.35em 0 0;
-  vertical-align: -0.15em;
 }
 
 .episode-intro button {
