@@ -367,10 +367,22 @@ main :is(h2, h3)[tabindex="-1"] {
 }
 
 /* A tab has an icon as large as the player's in a taller bar, which a
-   thumb finds sooner. On an iPhone, the blur that Safari lays over the
-   top of a page covered the top of the smaller icons of a lower bar; the
-   Simulator doesn't draw that blur. */
+   thumb finds sooner.
+
+   The bar is sticky, though it never moves: Safari on iOS extends the
+   colour of a bar that's fixed or sticky at the top of the window into
+   the status bar above it, which else has the page's own colour, the
+   white of the paper. In an app on the Home Screen, others found in the
+   Simulator of iOS 27.0 that such a bar, full-width and opaque, also
+   takes the place of the blur under the status bar.
+   https://bugs.webkit.org/show_bug.cgi?id=301756#c2
+   https://github.com/raytfitzgerald/CrankHog/pull/171 */
 @media (width < 37.5em) {
+  .shell > nav {
+    position: sticky;
+    top: 0;
+  }
+
   .shell > nav a {
     min-height: 56px;
   }
@@ -378,6 +390,17 @@ main :is(h2, h3)[tabindex="-1"] {
   .shell > nav .icon {
     width: var(--icon-alone);
     height: var(--icon-alone);
+  }
+}
+
+/* As an app on an iPhone's Home Screen (theme.js), the page started under
+   a blur that faded out some 23 px below the status bar and blurred the
+   top of the icons: measured on a screenshot of an iPhone 17 Pro, since
+   the Simulator of iOS 26.3 draws none. The icons start below that, in
+   case the sticky bar doesn't stop the blur on some version of iOS. */
+@media (width < 37.5em) {
+  :root[data-standalone] .shell > nav {
+    padding-block-start: var(--space-3);
   }
 }
 
