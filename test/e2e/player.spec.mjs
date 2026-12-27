@@ -47,6 +47,38 @@ test('a paused episode is paused at the same second after a reload', async ({ pa
   await expect.poll(() => audio.evaluate(a => Math.floor(a.currentTime))).toBe(second);
 });
 
+// HTML, §4.8.11.8: play doesn't load a file that failed again. A scrub on
+// the lock screen of a locked phone makes the paused element fetch another
+// part of its file, which can fail there.
+test("the lock screen's Play loads a file that failed again, as the player's own Play does", async ({ page }) => {
+  // the handlers that the page gives the lock screen, the last of each
+  await page.addInitScript(() => {
+    window.lockScreen = {};
+    if (!window.MediaSession) return;
+    const set = MediaSession.prototype.setActionHandler;
+    MediaSession.prototype.setActionHandler = function (action, handler) {
+      window.lockScreen[action] = handler;
+      return set.call(this, action, handler);
+    };
+  });
+  await page.goto(episodePath(episodes[0]));
+  const main = page.getByRole('main');
+  const audio = page.getByRole('region', { name: 'Player' }).locator('audio');
+  await main.getByRole('button', { name: 'Play', exact: true }).click();
+  await playsPast(page, 1);
+  await main.getByRole('button', { name: 'Pause' }).click();
+  await expect.poll(() => audio.evaluate(a => a.paused)).toBe(true);
+  test.skip(!(await page.evaluate(() => Boolean(window.lockScreen.play))), 'no Media Session in this browser');
+
+  // the file fails to load, and is there again by the time of the Play
+  await page.route('https://media.example/**', route => route.abort());
+  await audio.evaluate(a => a.load());
+  await expect.poll(() => audio.evaluate(a => a.error?.code ?? 0)).toBeGreaterThan(0);
+  await page.unroute('https://media.example/**');
+  await page.evaluate(() => window.lockScreen.play({ action: 'play' }));
+  await expect.poll(() => audio.evaluate(a => !a.paused && !a.error && a.currentTime > 0)).toBe(true);
+});
+
 test('the keyboard reaches the volume from the speaker, and Escape hides it', async ({ page, browserName }) => {
   await page.goto(episodePath(episodes[0]));
   const player = page.getByRole('region', { name: 'Player' });

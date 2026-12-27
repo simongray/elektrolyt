@@ -970,6 +970,18 @@ main h1,
   white-space: nowrap;
 }
 
+/* The device that plays the episode elsewhere, as a badge before the
+   show. The badge sets it apart, so the dot after it isn't shown, and a
+   screen reader still gets the comma. */
+.player-device {
+  margin-inline-end: 0.5em;
+  padding-inline: 0.6em;
+}
+
+.player-device + .separator {
+  display: none;
+}
+
 /* The seek row: the chapters' buttons at the ends of the seek bar, as far
    from it at every width, and in three rows, the times above the ends of
    the bar, so that it keeps its length between them. Its parts stand on

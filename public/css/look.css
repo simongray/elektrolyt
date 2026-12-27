@@ -921,6 +921,16 @@ hgroup > p {
   font-size: var(--step--1);
 }
 
+/* the device that plays the episode elsewhere: smaller than the show
+   beside it and on the bar's soft fill, so that it stands out without
+   crowding the title above */
+.player-device {
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--on-bar);
+  font-size: 0.86em;
+}
+
 /* the times in figures of one width, so that they don't shift as they
    count */
 .player-seek time {

@@ -470,13 +470,20 @@
 ;; W3C Remote Playback API: while the media plays elsewhere, the player
 ;; shows where
 ;; https://www.w3.org/TR/remote-playback/
+(defn place-name
+  "The name of the place where the episode of the `player` plays: the
+  `name` of the device, or \"another device\" for one without a name. It's
+  nil unless another of the listener's devices plays the episode."
+  [player name]
+  (when (another-device player)
+    (or name "another device")))
+
 (defn place-text
   "The text that says where the episode of the `player` plays, e.g.
   \"Playing on iPhone\" for a device of that `name`, or nil unless another
   of the listener's devices plays it."
   [player name]
-  (when (another-device player)
-    (str "Playing on " (or name "another device"))))
+  (some->> (place-name player name) (str "Playing on ")))
 
 (defn status-text
   "The text of the status line of the `player`: the `place` from

@@ -101,6 +101,9 @@
                (assoc-in [:library :profile :devices "phone" :name] "Phone")))]
     (is (re-find #"^Playing on Phone" (text-of (last (elements :p (elements :div.player-title x)))))
         "says where at the start of the line under the title, so that it's never cut off")
+    (is (= [[:span.player-device {:title "Phone"} [:span.visually-hidden "Playing on "] "Phone"]]
+           (elements :span.player-device x))
+        "as a badge with the device's name, whose first words only a screen reader reads")
     (is (= [:p.visually-hidden {:role "status"} "Playing on Phone."]
            (first (elements :p.visually-hidden x)))
         "and a screen reader hears it as it changes")

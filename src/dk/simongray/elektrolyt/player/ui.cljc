@@ -36,14 +36,18 @@
 (defn now-playing
   "The title and show of the `playback`, linked to its episode's page at
   `href` and its show's at `show-href`, with the title of its chapter at
-  `seconds`. The `place` where it plays, if any, e.g. Playing on iPhone,
-  comes before the show, so that it's never cut off."
-  [{:keys [title show] :as playback} seconds href show-href place]
+  `seconds`. The `device` that plays it, if it's another one, e.g.
+  iPhone, comes before the show as a badge, so that it's never cut off.
+  A screen reader reads \"Playing on\" before its name."
+  [{:keys [title show] :as playback} seconds href show-href device]
   (let [chapter (:title (player/chapter-at playback seconds))
         label   (or title "Untitled episode")]
     [:div.player-title
      [:p [:a {:href href :title label} label]]
-     (facts-ui/line [(when place [:span {:title place} place])
+     (facts-ui/line [(when device
+                       [:span.player-device {:title device}
+                        [:span.visually-hidden "Playing on "]
+                        device])
                      (when show [:a {:href show-href :title show} show])
                      (when chapter [:span {:title chapter} chapter])])]))
 
@@ -356,7 +360,8 @@
         playback       (player/shown-playback state)
         media          (player/shown-media player)
         there          (player/another-device player)
-        place          (player/place-text player (devices/device-name state (:device there)))
+        device         (player/place-name player (devices/device-name state (:device there)))
+        place          (player/place-text player device)
         [back forward] (player/skips (:profile library))
         href           (when-let [id (:id playback)]
                          (lists-ui/episode-href library id (:title playback)))
@@ -370,7 +375,7 @@
               :on                   {:ended [[:player/ended]]}}]
      (artwork playback (:current-time media) href
               (colors/placeholder state (colors/playing state)))
-     (now-playing playback (:current-time media) href show-href place)
+     (now-playing playback (:current-time media) href show-href device)
      (transport player back forward
                 (speed media (some? there))
                 (volume-control media (or volume 1) volume-locked?))

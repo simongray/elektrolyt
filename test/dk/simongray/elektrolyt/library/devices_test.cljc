@@ -156,15 +156,12 @@
 
 (deftest the-listener's-devices
   (let [both   (synced mac phone 3000)
-        ahead  (after both [:settings/prefer {:skip-back 15}] 4000)
         others #(devices/others {:library %})]
     (is (= "Firefox on Mac" (devices/own-name {:library both})))
     (is (nil? (devices/own-name {:library (library/make "mac")})) "none before it's named")
-    (is (= [{:id "phone" :name "Safari on iPhone" :last-active (instant 2000) :behind? false}]
+    (is (= [{:id "phone" :name "Safari on iPhone" :last-active (instant 2000)}]
            (others both))
         "the others, each active last when it last said something of itself")
-    (is (= [true] (map :behind? (others ahead)))
-        "and behind once this browser has a change that it hasn't merged")
     (is (empty? (others mac)) "none before a sync")
     (testing "a device that's removed is no longer listed"
       (let [{:keys [operation ui]} (devices/removed {:library both} "phone")]

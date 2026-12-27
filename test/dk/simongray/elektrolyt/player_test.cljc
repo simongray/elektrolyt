@@ -228,6 +228,8 @@
     (is (= "Playing on Phone" (player/place-text there "Phone")))
     (is (= "Playing on another device" (player/place-text there nil)) "before the device has a name")
     (is (nil? (player/place-text here "Phone")))
+    (is (= ["Phone" "another device" nil]
+           [(player/place-name there "Phone") (player/place-name there nil) (player/place-name here "Phone")]))
     (is (player/taken-over? plays (assoc playing-on-a-phone :started 6000 :at 7000) 7000)
         "a device that began to play after this tab's element takes over from it")
     (is (not (player/taken-over? plays (assoc playing-on-a-phone :at 7000) 7000))

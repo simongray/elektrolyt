@@ -174,7 +174,6 @@
 (deftest the-devices-of-the-sync-group
   (let [both  (devices-test/synced devices-test/mac devices-test/phone 3000)
         state {:library both :server {:sync-folder? true}}
-        ahead (update state :library devices-test/after [:settings/prefer {:skip-back 15}] 4000)
         left  (update state :library devices-test/after [:devices/retire "mac"] 4000)
         group settings-ui/syncing
         hint  #(text-of (by-id (group %) :p "device-phone-hint"))]
@@ -189,8 +188,7 @@
            (map text-of (elements controls/button
                                   (group (assoc-in state [:server :own-devices] #{"phone"})))))
         "but no button that removes a device of the server's own")
-    (is (re-find #"^Last active on .+ at .+\. $" (hint state)))
-    (is (re-find #"\. It hasn't caught up with this browser\.$" (hint ahead)))
+    (is (re-find #"^Last active on .+ at .+\.$" (hint state)))
     (testing "a browser that has left has the button that syncs it again alone"
       (is (= ["Sync again"] (map text-of (elements :button (group left)))))
       (is (empty? (elements controls/button (group left))))

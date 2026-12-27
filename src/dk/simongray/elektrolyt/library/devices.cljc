@@ -202,18 +202,15 @@
 
   - :id
   - :name, if the device has one
-  - :last-active, the latest time that this browser knows of
-  - :behind?, whether the device has yet to merge changes of this browser"
+  - :last-active, the latest time that this browser knows of"
   [{:keys [library] :as state}]
   (when-let [{me :device :as profile} (:profile library)]
     (let [devices (crdt/devices profile)
-          behind  (crdt/lagging profile)
           seen    (get-in devices [me :seen])]
       (->> (for [[id {:keys [name updated-at]}] (dissoc devices me)]
              {:id          id
               :name        name
-              :last-active (crdt/later-inst updated-at (get seen id))
-              :behind?     (contains? behind id)})
+              :last-active (crdt/later-inst updated-at (get seen id))})
            (sort-by #(- (or (some-> % :last-active inst-ms) 0)))))))
 
 (defn device-name

@@ -134,11 +134,17 @@
   episode or to another. They go through the library."
   [:seekbackward :seekforward :seekto :previoustrack :nexttrack])
 
+;; A scrub on the lock screen makes a paused element fetch another part of
+;; its file, which can fail on a locked phone. An element doesn't load a
+;; file that failed again when it's told to play (HTML, §4.8.11.8), so the
+;; lock screen's Play resumes the way the player's own button does.
 (defn lock-screen-handlers
-  "The handlers of the lock screen's actions for `store`: play, pause and
-  stop on the `element` itself, and the moves through the library."
+  "The handlers of the lock screen's actions for `store`: pause and stop
+  on the `element` itself, play through resume!, and the moves through
+  the library."
   [store element]
-  (merge (select-keys (session/element-actions element) [:play :pause :stop])
+  (merge (select-keys (session/element-actions element) [:pause :stop])
+         {:play (fn [_] (resume! store))}
          (zipmap moves (repeat #(press! store %)))))
 
 ;; A play/pause key asks for play while this tab's element is paused,

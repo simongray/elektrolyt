@@ -51,6 +51,10 @@ differ from the plan below:
 - **A browser's name has its browser in it,** e.g. "Firefox on Mac", since
   two browsers on one machine would otherwise share a name. Retiring a
   device is called Remove in the group.
+- **The group doesn't mark a device that lags.** Between its syncs a
+  device only reads, and it says what it has read at its next sync, so
+  the others would call it behind most of the time. When it was last
+  active tells a dead device from a live one.
 - **The devices are rows of the group, not a list of their own.** With a
   list between two sets of rows, Chrome drew none of the first set once
   the list grew, until something else laid the page out.
@@ -84,6 +88,9 @@ differ from the plan below:
   the one that began last plays on, which is play-nice's rule for tabs
   and devices alike. It works between two tabs over plain HTTP too,
   where no Web Lock pauses the first.
+- **The player names the other device in a badge,** before the show,
+  with the device's name alone. A screen reader still hears "Playing on"
+  before it.
 - **Only Play here reaches another device.** While one plays, the seek
   bar, the skips and the speed of the others only show what they are
   there, since a command would arrive up to 15 seconds late.

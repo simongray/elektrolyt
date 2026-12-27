@@ -415,14 +415,12 @@
   "The row of `device`, one of the listener's other devices from
   devices/others: its name, when it was last active, and the button that
   removes it, unless the device is the `servers-own?`."
-  [{:keys [id name last-active behind?] :as device} servers-own?]
+  [{:keys [id name last-active] :as device} servers-own?]
   (let [row-id (str "device-" id)
         title  (or name "A browser without a name")]
     (setting/action row-id title
-                    (list (when last-active
-                            (list "Last active on " (date-time last-active) ". "))
-                          (when behind?
-                            "It hasn't caught up with this browser."))
+                    (when last-active
+                      (list "Last active on " (date-time last-active) "."))
                     (when-not servers-own?
                       [controls-ui/button {:icon             icons/x
                                            :aria-describedby (setting/hint-id row-id)
