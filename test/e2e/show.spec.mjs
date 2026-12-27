@@ -218,6 +218,39 @@ test('a worker that failed to load starts again at the next fetch', async ({ pag
   expect(loads).toBe(2);
 });
 
+// A line could break on either side of a dot in its text, which left a dot
+// at the end of one line or the start of the next. Each fact has a dot
+// before it now, and the one that starts a line is cut off (layout.css),
+// which a hit test at the dot's place shows.
+test("on a phone, an episode's facts wrap with a dot only between two on the same line", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto(episodePath(episodes[0]));
+  const main = page.getByRole('main');
+  await expect(main.getByLabel('Done')).toBeVisible();
+  const facts = await main.locator('.episode-intro > .facts').evaluate(line => {
+    const column = line.parentElement.querySelector('.episode-actions').getBoundingClientRect().left;
+    return [...line.querySelectorAll(':scope > .fact')].map((fact, i, all) => {
+      const box = fact.getBoundingClientRect();
+      const dot = parseFloat(getComputedStyle(fact, '::before').inlineSize);
+      const hit = document.elementFromPoint(box.left + dot / 2, box.top + box.height / 2);
+      return {
+        starts: i === 0 || box.left < all[i - 1].getBoundingClientRect().right,
+        indent: box.left + dot - column,
+        dot: line.contains(hit),
+      };
+    });
+  });
+  const starts = facts.filter(fact => fact.starts);
+  expect(starts.length, 'the facts take more than one line').toBeGreaterThan(1);
+  expect(facts.length).toBeGreaterThan(starts.length);
+  for (const fact of facts) {
+    expect(fact.dot, 'a dot before the fact, unless it starts a line').toBe(!fact.starts);
+  }
+  for (const fact of starts) {
+    expect(Math.abs(fact.indent), 'each line starts where the buttons below do').toBeLessThan(1);
+  }
+});
+
 test('the Details come after the episodes on a phone, and beside them on a wider screen', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 500 });
   await page.goto(showPath);

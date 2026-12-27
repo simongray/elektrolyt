@@ -212,10 +212,35 @@ button.disclosure {
   margin-inline-end: 0.25em;
 }
 
-/* the middle dot between two facts, with more room on either side than
-   the spaces between the words of a fact, so that the facts stand apart */
+/* the middle dot between two facts in text that stays on one line, with
+   more room on either side than the spaces between the words of a fact,
+   so that the facts stand apart */
 .separator {
   word-spacing: 0.25em;
+}
+
+/* A line of facts (ui/facts.cljc) wraps between two facts, and shows a
+   dot only between two on the same line. Each fact has a dot before it,
+   as wide as the dot in text with its spaces. The line starts that far
+   before its place and is cut off there, which hides the dot of the fact
+   that starts each line. The cut leaves room for a focus ring around that
+   fact, e.g. a link. The dot has no words of its own for a screen reader,
+   which gets a comma.
+   https://drafts.csswg.org/css-content-3/#alt */
+.facts {
+  --dot: 1.275em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-inline-start: calc(-1 * var(--dot));
+  clip-path: inset(-1em -1em -1em calc(var(--dot) - 0.3em));
+}
+
+.fact::before {
+  content: "·" / "";
+  display: inline-block;
+  inline-size: var(--dot);
+  text-align: center;
 }
 
 /* A link that leaves the app, e.g. for a new tab, keeps the icon after its
@@ -302,6 +327,13 @@ hgroup > p {
   min-block-size: 100%;
   padding: var(--space-5) var(--gutter);
   container-type: inline-size;
+}
+
+/* A heading that a link scrolls to stops a little short of the top of
+   main, so that its ring shows whole and it has some paper above it.
+   https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-margin */
+main :is(h2, h3)[tabindex="-1"] {
+  scroll-margin-block-start: var(--space-3);
 }
 
 .shell > section {
@@ -684,7 +716,7 @@ main h1,
 
 .episode-intro p,
 .show-intro > p {
-  margin: 0;
+  margin-block: 0;
 }
 
 /* The parts beside the artwork: an episode's facts, then its buttons in a
@@ -1515,16 +1547,16 @@ main h1,
 }
 
 /* with nothing next, the title takes its place */
-@media (width < 50em) {
-  #player:not(:has(.player-next)) .player-title {
-    grid-column: title-start / upnext-end;
-    padding-inline-end: var(--player-space);
-  }
+#player:not(:has(.player-next)) .player-title {
+  grid-column: title-start / upnext-end;
+  padding-inline-end: var(--player-space);
 }
 
 /* From 50em, the title has 18em beside the transport and what's next,
-   and the rail beside the main content shows its titles too */
-@media (min-width: 50em) {
+   and the rail beside the main content shows its titles too. A short
+   window from 40em has the same two rows, e.g. a phone on its side, where
+   the three rows took half of the window. */
+@media (min-width: 50em), (min-width: 40em) and (max-height: 30em) {
   /* The title and the seek row keep their distance themselves, so the
      grid has no gaps. The column of what's next is empty, and so takes no
      room, without one. The episode's row is a row like the phone's, and
@@ -1554,6 +1586,12 @@ main h1,
 
   .player-title {
     padding-inline: var(--player-space);
+  }
+
+  /* the title keeps to its column with nothing next too, since the
+     column of what's next is empty then */
+  #player:not(:has(.player-next)) .player-title {
+    grid-column: title;
   }
 
   /* the seek row with its times beside the bar, in a line below the
@@ -1661,7 +1699,7 @@ section > h2 + p[role="status"] {
 .queue-episode :is(h3, p),
 .inbox-episode :is(h2, h3, p),
 .show-episode :is(h3, p) {
-  margin: 0;
+  margin-block: 0;
 }
 
 /* The picks: each episode's artwork and its title, in a short row */

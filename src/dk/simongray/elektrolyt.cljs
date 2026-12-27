@@ -681,6 +681,7 @@
   (r/set-dispatch! #(nxr/dispatch store %1 %2))
   ;; the page's frame at once, while the library is read
   (document/decodable!)
+  (document/follow-presses!)
   (document/render! (ui/starting @store js/location.pathname))
   (perf/mark! "startup/frame")
   (runtime/hold-links! #(contains? @store :route)

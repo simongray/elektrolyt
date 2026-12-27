@@ -196,17 +196,17 @@
         page  (episode-ui/route-page state)
         intro #(episode-ui/intro state [:h1 "Episode 2"] (merge page %))]
     (is (= "Episode 2, 1h, Explicit, Done"
-           (spoken (second (elements :p (intro {:numbering {:type "full" :episode 2} :published nil
-                                                :explicit? true})))))
+           (spoken (first (elements :p.facts (intro {:numbering {:type "full" :episode 2} :published nil
+                                                     :explicit? true})))))
         "after the show, which is the heading's subtitle, with the checkbox that marks it played last")
     (is (= "Episode 2, 1h, From drpodcast.nu, Done"
-           (spoken (second (elements :p (intro {:numbering  {:type "full" :episode 2} :published nil
-                                                :supplement "https://drpodcast.nu/genstart/feed.xml"})))))
+           (spoken (first (elements :p.facts (intro {:numbering  {:type "full" :episode 2} :published nil
+                                                     :supplement "https://drpodcast.nu/genstart/feed.xml"})))))
         "and the feed it came from when that isn't its show's own")
     (is (= "Episode 2, 1h 2m, Done"
-           (spoken (second (elements :p (episode-ui/intro (assoc-in state [:episodes (:id page) :result :duration] 3720)
-                                                          [:h1 "Episode 2"]
-                                                          (merge page {:numbering {:type "full" :episode 2} :published nil}))))))
+           (spoken (first (elements :p.facts (episode-ui/intro (assoc-in state [:episodes (:id page) :result :duration] 3720)
+                                                               [:h1 "Episode 2"]
+                                                               (merge page {:numbering {:type "full" :episode 2} :published nil}))))))
         "its length as the player has it, which the file can tell better than the feed")))
 
 (deftest a-link-past-the-end

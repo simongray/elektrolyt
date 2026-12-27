@@ -128,7 +128,7 @@
         "of the same size, so that the row stays as it is once the artwork comes")))
 
 (deftest an-episode-from-another-feed
-  (let [facts #(first (elements :p (show/episode-row {} "/e" % nil {})))]
+  (let [facts #(first (elements :p.facts (show/episode-row {} "/e" % nil {})))]
     (is (= "From drpodcast.nu" (spoken (facts {:title "One" :supplement "https://drpodcast.nu/genstart/feed.xml"}))))
     (is (nil? (facts {:title "One"})) "and no line for one of the show's own without facts")
     (is (= "Trailer" (spoken (facts {:title "One" :type "trailer"})))
@@ -177,7 +177,7 @@
            (elements :a (order x)))
         "with a link to the episode")
     (is (seq (elements :article.show-episode.played one)) "the one heard in a lighter ink")
-    (is (re-find #"Played$" (spoken (elements :p one))) "which says so")
+    (is (re-find #"Played$" (spoken (elements :p.facts one))) "which says so")
     (is (nil? (order (show/content (show-page {:library lib :feeds {url {:feed (dissoc feed :itunes/type) :whole? true}}})
                                    [:h1 "A Serial"])))
         "and no order in a show that isn't serial")
@@ -197,7 +197,7 @@
         x     (show/content (show-page {:library lib :feeds {url {:feed feed :whole? false}}}) [:h1 "A Show"])
         rows  (elements :li (elements :ol.episodes x))]
     (is (= ["30m, Played" "20m left" "30m"]
-           (map #(spoken (elements :p %)) rows))
+           (map #(spoken (elements :p.facts %)) rows))
         "says which are played and what's left of a started one, as it arrives")
     (is (= [true false false] (map #(boolean (seq (elements :article.show-episode.played %))) rows))
         "and has the played one in a lighter ink")))

@@ -137,6 +137,28 @@ test('a mouse resting on the speaker shows the volume, and a click mutes', async
   await expect(slider).toBeHidden();
 });
 
+// A phone on its side has a window some 750 by 300 px in Safari, of which
+// the phone's three rows took more than half
+test("a short window has the player's two rows of a wide one, and a phone upright its three", async ({ page }) => {
+  await page.goto(episodePath(episodes[0]));
+  const player = page.getByRole('region', { name: 'Player' });
+  await page.getByRole('main').getByRole('button', { name: 'Play', exact: true }).click();
+  const pause = player.getByRole('button', { name: 'Pause' });
+  await expect(pause).toBeVisible();
+  const title = player.getByRole('link', { name: episodes[0].title });
+  const boxes = async () => [await player.boundingBox(), await title.boundingBox(), await pause.boundingBox()];
+
+  await page.setViewportSize({ width: 390, height: 664 });
+  const [, uprightTitle, uprightPause] = await boxes();
+  expect(uprightPause.y, 'the buttons under the title').toBeGreaterThan(uprightTitle.y + uprightTitle.height);
+
+  await page.setViewportSize({ width: 734, height: 340 });
+  const [sideways, sidewaysTitle, sidewaysPause] = await boxes();
+  expect(sidewaysPause.y, 'the buttons beside the title').toBeLessThan(sidewaysTitle.y + sidewaysTitle.height);
+  expect(sidewaysPause.x, 'and after it').toBeGreaterThanOrEqual(sidewaysTitle.x + sidewaysTitle.width);
+  expect(sideways.height, 'a third of the window at most').toBeLessThanOrEqual(340 / 3);
+});
+
 test('Pause shows that the episode waits for its file, until it plays', async ({ page }) => {
   // the file comes 2 s late, as on a slow network or behind redirects
   await page.route('https://media.example/**', async route => {

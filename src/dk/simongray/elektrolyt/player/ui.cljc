@@ -44,12 +44,17 @@
         label   (or title "Untitled episode")]
     [:div.player-title
      [:p [:a {:href href :title label} label]]
-     (facts-ui/line [(when device
-                       [:span.player-device {:title device}
-                        [:span.visually-hidden "Playing on "]
-                        device])
-                     (when show [:a {:href show-href :title show} show])
-                     (when chapter [:span {:title chapter} chapter])])]))
+     ;; with its dots in the text, since the line never wraps
+     (some->> [(when device
+                 [:span.player-device {:title device}
+                  [:span.visually-hidden "Playing on "]
+                  device])
+               (when show [:a {:href show-href :title show} show])
+               (when chapter [:span {:title chapter} chapter])]
+              (remove nil?)
+              seq
+              (interpose facts-ui/separator)
+              (into [:p]))]))
 
 ;; The buttons are aria-disabled rather than disabled, so that they keep
 ;; the focus

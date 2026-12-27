@@ -7,9 +7,10 @@
 
 (deftest facts-in-a-line
   (let [x (facts-ui/line [nil "Explicit" nil "Complete"])]
-    (is (= [:p "Explicit" facts-ui/separator "Complete"] x) "the facts that have a value")
+    (is (= [:p.facts [:span.fact "Explicit"] facts-ui/comma [:span.fact "Complete"]] x)
+        "the facts that have a value, each in an element that the layout puts a dot before")
     (is (= "Explicit, Complete" (spoken x))
-        "with a dot between them, which a screen reader reads as a comma"))
+        "with a comma between them for a screen reader"))
   (is (nil? (facts-ui/line [nil nil]))))
 
 (deftest the-time-it-has-left

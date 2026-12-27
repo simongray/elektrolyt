@@ -129,6 +129,25 @@ test("a link to the page that shows adds nothing to the history, as a browser's 
   await expect(navLink(page, 'Home')).toHaveAttribute('aria-current', 'page');
 });
 
+// WebKit draws a ring around a heading that takes the focus after a press
+// on a link, where Chrome and Firefox draw none, so the app asks for none
+// (ui/document.cljs). Without that, this fails in WebKit.
+test("a new page's heading shows a focus ring after a key, and none after a press", async ({ page }) => {
+  const heading = name => page.getByRole('main').getByRole('heading', { level: 1, name });
+  const ringed = name => heading(name).evaluate(h => h.matches(':focus-visible'));
+  await page.goto('/');
+  await expect(page.getByRole('main')).not.toHaveAttribute('aria-busy');
+  await navLink(page, 'Library').click();
+  await expect(heading('Library')).toBeFocused();
+  expect(await ringed('Library')).toBe(false);
+  // a script puts the focus on the link, since Firefox on a Mac tabs to no
+  // link unless the system's keyboard navigation is on
+  await navLink(page, 'Settings').focus();
+  await page.keyboard.press('Enter');
+  await expect(heading('Settings')).toBeFocused();
+  expect(await ringed('Settings')).toBe(true);
+});
+
 test('the bold of the headings and the buttons comes with the page, before they render', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();

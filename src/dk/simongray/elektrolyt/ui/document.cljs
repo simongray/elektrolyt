@@ -204,16 +204,44 @@
       (.scrollIntoView list #js {:block    "nearest"
                                  :behavior (if (runtime/motion?) "smooth" "auto")}))))
 
+;; Selectors 4, :focus-visible: when a script moves the focus, the new
+;; element shows a ring only if the one before it did, so after a key and
+;; not after a tap or a click. Chrome and Firefox keep to that. Safari
+;; draws a ring after a press on a link all the same, on a Mac and on iOS
+;; (26.3), e.g. around the heading of every new page, since a press there
+;; leaves the focus off the link. A move to a heading after a press of a
+;; pointer therefore asks for no ring with focusVisible, which Safari and
+;; Firefox support.
+;; https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo
+;; https://html.spec.whatwg.org/multipage/interaction.html#dom-focusoptions-focusvisible
+(defonce ^{:doc "Whether the listener's last press was of a pointer, not
+  of a key."}
+  by-pointer?
+  (atom false))
+
+(defn follow-presses!
+  "Keep track of whether the listener last pressed a pointer or a key."
+  []
+  (.addEventListener js/document "pointerdown" #(reset! by-pointer? true) true)
+  (.addEventListener js/document "keydown" #(reset! by-pointer? false) true))
+
+(defn focus-on!
+  "Move the focus to the `heading`, without scrolling to it when `still?`,
+  and without a ring when the listener last pressed a pointer."
+  [^js heading still?]
+  (.focus heading #js {:preventScroll still?
+                       :focusVisible  (if @by-pointer? false js/undefined)}))
+
 (defn focus-heading!
   "Move the focus to the heading of the page."
   []
-  (some-> (js/document.querySelector "main h1") .focus))
+  (some-> (js/document.querySelector "main h1") (focus-on! false)))
 
 (defn restore-scroll!
   "Scroll the main content to `px` and move the focus to the page's heading
   without scrolling to it."
   [px]
-  (some-> (js/document.querySelector "main h1") (.focus #js {:preventScroll true}))
+  (some-> (js/document.querySelector "main h1") (focus-on! true))
   (when-let [main (js/document.getElementById "main")]
     (set! (.-scrollTop main) px)))
 
@@ -233,7 +261,7 @@
       (.scrollIntoView heading #js {:block    (if seen? "nearest" "start")
                                     :inline   "start"
                                     :behavior (if (runtime/motion?) "smooth" "auto")})
-      (.focus heading #js {:preventScroll true}))))
+      (focus-on! heading true))))
 
 ;; HTML, scroll to the fragment, which a pushState navigation doesn't do.
 ;; A font face that loads after the scroll, e.g. a heading's bold, can move
@@ -248,7 +276,7 @@
   (when-let [^js target (js/document.getElementById id)]
     (let [scroll! #(.scrollIntoView target #js {:block "start" :inline "nearest"})]
       (scroll!)
-      (.focus target #js {:preventScroll true})
+      (focus-on! target true)
       (some-> js/document .-fonts .-ready
               (.then #(when (identical? target js/document.activeElement)
                         (scroll!)))))))

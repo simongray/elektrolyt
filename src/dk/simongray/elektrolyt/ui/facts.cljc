@@ -60,15 +60,22 @@
   (when-let [text (source-text supplement)]
     [:span.source (controls/in-text icons/puzzle-piece) text]))
 
-(def separator
-  "What stands between two facts in a line: a middle dot that shows, and a
-  comma for a screen reader, so that it doesn't run the facts together."
-  (list [:span.separator {:aria-hidden "true"} " · "]
-        [:span.visually-hidden ", "]))
+(def comma
+  "What a screen reader gets between two facts, so that it doesn't run them
+  together."
+  [:span.visually-hidden ", "])
 
+(def separator
+  "What stands between two facts in text that stays on one line: a middle
+  dot that shows, and a comma for a screen reader."
+  (list [:span.separator {:aria-hidden "true"} " · "] comma))
+
+;; A dot in the text ended one line or started the next where the line
+;; wrapped, so the layout draws the dots instead (layout.css)
 (defn line
-  "The `facts` in a line, e.g. Technology · Explicit, or nil when none of
+  "The `facts` in a line that wraps between them, with a middle dot between
+  two on the same line, e.g. Technology · Explicit, or nil when none of
   them has a value."
   [facts]
   (when-let [facts (seq (remove nil? facts))]
-    (into [:p] (interpose separator facts))))
+    (into [:p.facts] (interpose comma (for [fact facts] [:span.fact fact])))))

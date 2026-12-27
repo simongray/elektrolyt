@@ -60,9 +60,15 @@ a {
   text-underline-offset: 0.18em;
 }
 
-a:hover {
-  text-decoration-color: currentColor;
-  text-decoration-thickness: 2px;
+/* A touch screen has no hover, and Safari on iOS keeps a link under the
+   pointer after a tap, e.g. the title that scrolls under the finger, so
+   what a link shows under the pointer is for a pointer that can hover.
+   https://drafts.csswg.org/mediaqueries-4/#hover */
+@media (hover: hover) {
+  a:hover {
+    text-decoration-color: currentColor;
+    text-decoration-thickness: 2px;
+  }
 }
 
 /* One ring for the keyboard, an outline 2 px wide and 2 px off, which
@@ -629,14 +635,16 @@ input[role="switch"]:checked {
   color: var(--ink-2);
 }
 
-.queue-episode h3 a:hover,
-.inbox-episode :is(h2, h3) a:hover,
-.pick h3 a:hover,
-.episodes h3 a:hover,
-.search-results h3 a:hover,
-.library-show h3 a:hover,
-.linked-show h3 a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .queue-episode h3 a:hover,
+  .inbox-episode :is(h2, h3) a:hover,
+  .pick h3 a:hover,
+  .episodes h3 a:hover,
+  .search-results h3 a:hover,
+  .library-show h3 a:hover,
+  .linked-show h3 a:hover {
+    text-decoration: underline;
+  }
 }
 
 .queue-episode p,
@@ -688,14 +696,16 @@ img {
    pointer itself. A keyboard and a screen reader skip the artwork for
    the title (ui/artwork.cljc). So is an item's artwork in a stack's fan,
    whose title is underlined too (below). */
-.artwork-link:hover img,
-.stack-item:hover img {
-  filter: brightness(1.12);
-}
+@media (hover: hover) {
+  .artwork-link:hover img,
+  .stack-item:hover img {
+    filter: brightness(1.12);
+  }
 
-.artwork-link:hover + :is(h2, h3) a,
-.artwork-link:hover + .player-title p:first-child a {
-  text-decoration: underline;
+  .artwork-link:hover + :is(h2, h3) a,
+  .artwork-link:hover + .player-title p:first-child a {
+    text-decoration: underline;
+  }
 }
 
 /* A break between the parts of a text, e.g. of a show's notes */
@@ -904,8 +914,10 @@ hgroup > p {
   text-decoration: none;
 }
 
-.player-title a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .player-title a:hover {
+    text-decoration: underline;
+  }
 }
 
 .player-title p:first-child a {
@@ -1051,9 +1063,11 @@ hgroup > p {
   box-shadow: none;
 }
 
-.stack-item:hover .stack-title,
-.stack-more:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .stack-item:hover .stack-title,
+  .stack-more:hover {
+    text-decoration: underline;
+  }
 }
 
 .stack-item img {

@@ -121,7 +121,11 @@ test('continuous play is a switch', async ({ page }) => {
   await expect(continuous).toBeChecked();
 });
 
-/** The distance of the `heading` from the top of the main content, inside its edge, and how far the whole page scrolled. */
+/**
+ * The distance of the `heading` from the top of the main content, inside
+ * its edge, the margin that a scroll to it leaves above it, and how far
+ * the whole page scrolled.
+ */
 function landing(heading) {
   return heading.evaluate(async h => {
     // once the faces that the page needs are in, which move the text
@@ -129,6 +133,7 @@ function landing(heading) {
     const main = h.closest('main');
     return {
       below: h.getBoundingClientRect().top - (main.getBoundingClientRect().top + main.clientTop),
+      margin: parseFloat(getComputedStyle(h).scrollMarginTop),
       scrolled: window.scrollY,
     };
   });
@@ -143,12 +148,14 @@ test('a link to a group of the settings shows it at the top, from another page a
   await expect(page).toHaveURL(/\/settings#search$/);
   await expect(heading).toBeFocused();
   const shown = await landing(heading);
-  expect(Math.abs(shown.below)).toBeLessThan(1);
+  expect(shown.margin, "room for the heading's ring, 4 px outside it").toBeGreaterThan(4);
+  expect(Math.abs(shown.below - shown.margin)).toBeLessThan(1);
   expect(shown.scrolled, 'the main content scrolled, but not the page').toBe(0);
 
   await page.reload();
   await expect(heading).toBeFocused();
-  expect(Math.abs((await landing(heading)).below)).toBeLessThan(1);
+  const reloaded = await landing(heading);
+  expect(Math.abs(reloaded.below - reloaded.margin)).toBeLessThan(1);
 });
 
 test('the Sync group has only the choice of a way where the server keeps no sync folder', async ({ page }) => {
