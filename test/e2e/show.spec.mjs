@@ -1,6 +1,20 @@
 import { test, expect, announcement, episodePath, episodes, feedUrl, navLink, showGuid, showPath,
   showTitle, stored, subscribed } from './fixtures.mjs';
 
+// A PNG of 2 by 2 pixels, all blue
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNQcFgARAwQCgAaDgQBwpB3vQAAAABJRU5ErkJggg==',
+  'base64');
+
+// The show with artwork, which the test serves in place of the server's
+// thumbnails, since the server can't reach a host of the tests
+// (artwork.spec.mjs)
+async function withArtwork(page, show) {
+  show.artwork = { url: 'https://art.example/show.png', type: 'image/png', body: png };
+  await page.route(url => url.pathname === '/artwork' || url.hostname === 'art.example',
+                   route => route.fulfill({ body: png, contentType: 'image/png' }));
+}
+
 // The library keeps only the fullest of an episode's notes once it reads a
 // feed, which the page shows, from the feed's document, while a document
 // beside it keeps the others, so a refresh of the same feed finds nothing
@@ -222,13 +236,15 @@ test('a worker that failed to load starts again at the next fetch', async ({ pag
 // at the end of one line or the start of the next. Each fact has a dot
 // before it now, and the one that starts a line is cut off (layout.css),
 // which a hit test at the dot's place shows.
-test("on a phone, an episode's facts wrap with a dot only between two on the same line", async ({ page }) => {
+test("on a phone, an episode's facts wrap with a dot only between two on the same line", async ({ page, show }) => {
+  // beside the artwork, where the facts have the least room
+  await withArtwork(page, show);
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto(episodePath(episodes[0]));
   const main = page.getByRole('main');
   await expect(main.getByLabel('Done')).toBeVisible();
   const facts = await main.locator('.episode-intro > .facts').evaluate(line => {
-    const column = line.parentElement.querySelector('.episode-actions').getBoundingClientRect().left;
+    const column = line.parentElement.querySelector('hgroup').getBoundingClientRect().left;
     return [...line.querySelectorAll(':scope > .fact')].map((fact, i, all) => {
       const box = fact.getBoundingClientRect();
       const dot = parseFloat(getComputedStyle(fact, '::before').inlineSize);
@@ -247,7 +263,49 @@ test("on a phone, an episode's facts wrap with a dot only between two on the sam
     expect(fact.dot, 'a dot before the fact, unless it starts a line').toBe(!fact.starts);
   }
   for (const fact of starts) {
-    expect(Math.abs(fact.indent), 'each line starts where the buttons below do').toBeLessThan(1);
+    expect(Math.abs(fact.indent), 'each line starts where the title above does').toBeLessThan(1);
+  }
+});
+
+// A listener knows a show by its artwork, so a phone shows it as a cover
+// across the page, between the title and the description. An episode's
+// artwork is often its show's again, and stays beside the title, with the
+// buttons in a row below them both.
+test("on a phone, a show's artwork is a cover across the page below its title, and an episode's is beside its title", async ({ page, show }) => {
+  await withArtwork(page, show);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(showPath);
+  const main = page.getByRole('main');
+  const box = selector => main.locator(selector).boundingBox();
+
+  const header = await box('.show-intro');
+  const byline = await box('.show-intro > .with-bookmark');
+  const cover = await box('.show-intro > img');
+  expect([cover.x, cover.width, cover.height].map(Math.round), 'a square across the page')
+    .toEqual([header.x, header.width, header.width].map(Math.round));
+  expect(cover.y, 'below the title and its byline').toBeGreaterThan(byline.y + byline.height);
+
+  await page.goto(episodePath(episodes[0]));
+  const artwork = await box('.episode-intro > img');
+  const title = await box('.episode-intro h1');
+  const buttons = await box('.episode-actions');
+  expect(title.x, 'the title beside the artwork').toBeGreaterThan(artwork.x + artwork.width);
+  expect(Math.abs(title.y - artwork.y)).toBeLessThan(1);
+  expect(buttons.x, 'the buttons across the page').toBe(artwork.x);
+  expect(buttons.y).toBeGreaterThanOrEqual(artwork.y + artwork.height);
+});
+
+test('a header without artwork keeps no column for it, on a phone or a wider screen', async ({ page }) => {
+  const main = page.getByRole('main');
+  const left = selector => main.locator(selector).evaluate(el => el.getBoundingClientRect().left);
+  for (const width of [390, 800]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(showPath);
+    expect(await left('.show-intro > .with-bookmark'), `a show at ${width}`).toBe(await left('.show-intro'));
+    await page.goto(episodePath(episodes[0]));
+    await expect(main.getByLabel('Done')).toBeVisible();
+    expect(await left('.episode-intro > hgroup'), `an episode at ${width}`).toBe(await left('.episode-intro'));
+    expect(await left('.episode-actions')).toBe(await left('.episode-intro'));
   }
 });
 

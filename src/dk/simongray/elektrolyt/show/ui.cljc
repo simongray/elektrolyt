@@ -362,7 +362,7 @@
         (subscription/button (subscription/status state (search/subscribed-urls (:library state)) url)
                              url title))
       [:hgroup heading (byline page url)]]
-     (artwork/img page 256 (merge {:fetchpriority "high" :sizes artwork/intro-sizes :under true}
+     (artwork/img page 256 (merge {:fetchpriority "high" :sizes artwork/cover-sizes :under true}
                                   (colors/placeholder state page)))
      (some->> url (subscription/error state))
      (when notes

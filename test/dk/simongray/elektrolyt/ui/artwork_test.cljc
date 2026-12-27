@@ -8,7 +8,8 @@
   (is (= [{:href "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=64" :width 64}
           {:href "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=128" :width 128}
           {:href "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=256" :width 256}
-          {:href "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=512" :width 512}]
+          {:href "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=512" :width 512}
+          {:href "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=1024" :width 1024}]
          (artwork/thumbnails "https://example.org/a.jpg")))
   (is (identical? (artwork/thumbnails "https://example.org/a.jpg")
                   (artwork/thumbnails (str "https://example.org/" "a.jpg")))
@@ -47,7 +48,8 @@
               :srcset   (str "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=64 64w, "
                              "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=128 128w, "
                              "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=256 256w, "
-                             "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=512 512w")
+                             "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=512 512w, "
+                             "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=1024 1024w")
               :sizes    "48px"
               :alt      ""
               :width    48

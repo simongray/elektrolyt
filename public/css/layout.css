@@ -725,21 +725,23 @@ main h1,
 }
 
 
-/* An episode's header and a show's: the title across the top, and the
-   facts, buttons and choices beside the artwork, which is smaller on a
-   phone. Wider than that, the title is beside the artwork too, above the
-   rest, so that the header keeps to the artwork's height where it can.
-   A show's description runs below them all. */
+/* An episode's header and a show's. An episode's title and facts are
+   beside its artwork, and its buttons are in a row below them on a phone.
+   The artwork is smaller there, down to 30% of a narrow screen, so that
+   the title keeps a column. In a wider window the buttons are beside the
+   artwork too, at its bottom, so that the header keeps to the artwork's
+   height where it can. A show's title is beside its artwork in a wider
+   window, and its description runs below them all. The artwork's column
+   is as wide as the artwork and its margin, so a header without artwork
+   has no such column. */
 .episode-intro,
 .show-intro {
   display: grid;
-  grid-template-columns: 6rem minmax(0, 1fr);
-  column-gap: 1em;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
 }
 
-.episode-intro > hgroup,
-.show-intro > .with-bookmark,
+.episode-actions,
 .show-intro > .show-notes {
   grid-column: 1 / -1;
 }
@@ -747,7 +749,8 @@ main h1,
 .episode-intro img,
 .show-intro img {
   grid-column: 1;
-  width: 6rem;
+  width: min(7.5rem, 30vw);
+  margin-inline-end: 1em;
   object-fit: cover;
 }
 
@@ -756,26 +759,42 @@ main h1,
   margin-block: 0;
 }
 
-/* The parts beside the artwork: an episode's facts, then its buttons in a
-   row that takes what's left of the artwork's height, at its bottom, and
-   the error of a show's subscription */
+/* The parts beside the artwork: an episode's title, then its facts in a
+   row that takes what's left of the artwork's height, and a show's title
+   and the error of its subscription */
 .episode-intro {
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: auto 1fr;
 }
 
 .episode-intro img {
-  grid-row: 2 / -1;
+  grid-row: 1 / span 2;
 }
 
+.episode-intro > hgroup,
 .episode-intro > p,
-.episode-actions,
+.show-intro > .with-bookmark,
 .show-intro > p {
   grid-column: 2;
 }
 
 .episode-actions {
-  align-self: end;
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* On a phone a show's artwork is a cover across the page, between its
+   title and its description, since the artwork is what a listener knows a
+   show by */
+@media (width < 37.5em) {
+  .show-intro > .with-bookmark,
+  .show-intro > p {
+    grid-column: 1 / -1;
+  }
+
+  .show-intro img {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin: var(--space-3) 0 0;
+  }
 }
 
 /* The box that marks an episode done, last in its line of facts: it stays
@@ -802,9 +821,8 @@ main h1,
 }
 
 @media (min-width: 37.5em) {
-  .episode-intro,
-  .show-intro {
-    grid-template-columns: 10rem minmax(0, 1fr);
+  .episode-intro {
+    grid-template-rows: auto auto 1fr;
   }
 
   .show-intro {
@@ -817,9 +835,10 @@ main h1,
     width: 10rem;
   }
 
-  .episode-intro > hgroup,
-  .show-intro > .with-bookmark {
+  .episode-actions {
     grid-column: 2;
+    align-self: end;
+    margin-top: var(--space-2);
   }
 }
 
@@ -1156,7 +1175,14 @@ main h1,
 /* The buttons of the transport side by side in the middle, their targets
    touching, since their icons have room around them, with the speed below
    the artwork and the speaker below what's next, and their icons the
-   player's space from its foot */
+   player's space from its foot
+
+   TODO: maybe the three middle buttons between the two times on a phone,
+   which saves 47 px of the player's height. The speed and the speaker
+   then need a place, and none of the three that were tried works. Between
+   the times as well, they run into the times of an hour-long episode.
+   Beside the title, they take 108 px from it. At the ends of the bar,
+   they take a third of its length and the place of the chapter buttons. */
 .player-transport {
   display: grid;
   grid-area: transport;

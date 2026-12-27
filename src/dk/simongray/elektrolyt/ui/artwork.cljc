@@ -15,10 +15,11 @@
 ;; https://github.com/Automattic/pocket-casts-android/blob/cedff55/modules/services/repositories/src/main/java/au/com/shiftyjelly/pocketcasts/repositories/images/PodcastImage.kt
 ;; https://nextjs.org/docs/app/api-reference/components/image#imagesizes
 (def widths
-  "The widths of the thumbnails in pixels, for rows of 48 to 64 CSS pixels
-  and artwork of 256 at twice the density. Each is half the next, so that
-  scaling down by halves passes through each one."
-  [64 128 256 512])
+  "The widths of the thumbnails in pixels, for rows of 48 to 64 CSS pixels,
+  artwork of 256 at twice the density, and a show's cover across a phone's
+  screen. Each is half the next, so that scaling down by halves passes
+  through each one."
+  [64 128 256 512 1024])
 
 (defn thumbnail-url
   "The URL of the thumbnail of the artwork at `url` that's `width` pixels
@@ -69,9 +70,14 @@
 ;; wide, in a window about 63 em wide with the rail and the gutters. Rem
 ;; follows the reader's font size, as the layout does.
 (def intro-sizes
-  "The sizes attribute of the artwork in the header of a show or an
-  episode, at the head of the Details column or else beside the title."
+  "The sizes attribute of the artwork in the header of an episode, at the
+  head of the Details column or else beside the title."
   "(min-width: 63em) 16rem, 10rem")
+
+(def cover-sizes
+  "The sizes attribute of the artwork in the header of a show, which is a
+  cover across the page on a phone, between the gutters of 4vw each."
+  "(min-width: 63em) 16rem, (min-width: 37.5em) 10rem, 92vw")
 
 ;; CSS Wizardry, the ultimate LQIP technique: a small copy that's likely in
 ;; the cache, e.g. the one that a row of 48 or a search result of 64 pixels
