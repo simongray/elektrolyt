@@ -44,6 +44,34 @@
   [message]
   (ring/text-response 403 message))
 
+;; Pedestal logs the whole context of a request that threw, with its
+;; headers, e.g. the credentials that a gpodder app sends. Its own source
+;; says that an app should catch and log exceptions in an interceptor. An
+;; exception that reaches Pedestal's outermost interceptor, e.g. while
+;; the answer is written, is logged the same way unless the connector's
+;; :exception-analyzer returns nil for it.
+;; https://github.com/pedestal/pedestal/blob/master/servlet/src/io/pedestal/http/impl/servlet_interceptor.clj
+(defn reported
+  "Log the exception `e` of the request in `context` with the request's
+  method and path alone, and return nil. An I/O exception isn't logged,
+  since it's a client that went away before it had its answer."
+  [{:keys [request] :as context} e]
+  (when-not (instance? java.io.IOException (last (take-while some? (iterate ex-cause e))))
+    (tel/log! {:level :error :id :server/request-failed
+               :error (or (ex-cause e) e)
+               :data  (select-keys request [:request-method :uri])}
+              "The server couldn't answer a request")))
+
+(def errors
+  "An interceptor that answers a request that threw with a 500, and logs
+  the exception as reported does."
+  (interceptor/interceptor
+   {:name  ::errors
+    :error (fn [context e]
+             (reported context e)
+             (assoc context :response
+                    (ring/text-response 500 "The server couldn't answer the request.")))}))
+
 (defn known-names
   "An interceptor that refuses a request whose Host header names anything
   but this machine or one of the `names`, so that a web page can't reach
@@ -422,12 +450,12 @@
                     (nil? listener-header) ""
                     :else                 folder)
           ;; no device for a folder with sealed documents
-          device? (try
-                    (some? (and devices folder (device/device! devices folder)))
+          device  (try
+                    (and devices folder (device/device! devices folder))
                     (catch Exception e
                       (tel/log! {:level :warn :id :device/unavailable :error e}
                                 "The server's device couldn't be made")
-                      false))]
+                      nil))]
       {:status  200
        ;; never one listener's answer for another
        :headers {"Content-Type"  "application/transit+json"
@@ -437,8 +465,8 @@
                           :sync-folder?  (some? folder)}
                    listener-header     (assoc :listeners? true)
                    (and folder name)   (assoc :listener name :sync-path path)
-                   device?             (assoc :gpodder?    true
-                                              :own-devices (set (vals (device/ids folder))))))})))
+                   device              (assoc :gpodder?    true
+                                              :own-devices (set (vals (:ids device))))))})))
 
 (defn sync-folders
   "The WebDAV handler of the sync folders in `sync-dir`, one for each
@@ -527,7 +555,8 @@
                 :script-src (if release? "'self'" "'self' 'unsafe-eval'")}]
     (-> (conn/default-connector-map (or host "localhost") port)
         (conn/with-interceptors
-          [interceptors/not-found
+          [errors
+           interceptors/not-found
            ;; scripts from this server only, with eval for shadow-cljs's
            ;; development builds; images, media and the rest from any host;
            ;; no HSTS on plain HTTP
@@ -542,7 +571,7 @@
         (conn/with-routes (routes podcastindex artwork-dir sync-dir listener-header
                                   devices)
                           (client-routes client-dir))
-        (jetty/create-connector nil))))
+        (jetty/create-connector {:exception-analyzer reported}))))
 
 (defonce ^{:doc "The running server, or nil when stopped: a map of its
   :connector and of :steps, the executor that steps its devices, which is
@@ -573,10 +602,14 @@
          "behind the proxy, or set ELEKTROLYT_PROXY_ONLY=true where nothing "
          "but the proxy reaches the port.")
 
+    ;; a listener's folder is never hidden (see listener-folder), where a
+    ;; sync client's folder of old versions can be
     (and sync-dir
          (not listener-header)
          (some #(str/ends-with? (.getName ^java.io.File %) ".edn")
-               (mapcat #(.listFiles ^java.io.File %) (.listFiles (io/file sync-dir)))))
+               (mapcat #(.listFiles ^java.io.File %)
+                       (remove #(str/starts-with? (.getName ^java.io.File %) ".")
+                               (.listFiles (io/file sync-dir))))))
     (str "The sync folder " sync-dir " holds a folder for each listener, "
          "and no header names them, so they'd all sync through one folder. "
          "Set ELEKTROLYT_LISTENER_HEADER again.")))

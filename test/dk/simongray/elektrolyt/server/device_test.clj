@@ -11,6 +11,7 @@
             [dk.simongray.like-minded :as like-minded]
             [dk.simongray.like-minded.store.encrypted :as encrypted]
             [dk.simongray.like-minded.store.folder :as folder]
+            [dk.simongray.mind-meld :as crdt]
             [dk.simongray.podcast.app.feeds :as feeds]
             [dk.simongray.podcast.app.library :as library]
             [dk.simongray.podcast.feed.guid :as guid]
@@ -51,13 +52,18 @@
 
 (defn- phone-synced!
   "Sync a phone that subscribes to the feed and is ten minutes into its
-  episode through the sync folder `dir`."
-  [dir]
-  (like-minded/sync! (-> (profile/make "phone")
-                         (profile/subscribe (first id) {:url url :title "A"} #inst "2026-01-01T01:00:00Z")
-                         (profile/progress id 600 3600 #inst "2026-01-01T01:00:01Z"))
-                     [(library/backend (folder/store (str dir)))]
-                     (assoc profile/sync-options :at #inst "2026-01-01T01:00:02Z")))
+  episode through the sync folder `dir`, after it has removed the devices
+  with the ids `removed`."
+  ([dir]
+   (phone-synced! dir []))
+  ([dir removed]
+   (like-minded/sync! (reduce #(crdt/retire %1 %2 #inst "2026-01-01T01:00:01Z")
+                              (-> (profile/make "phone")
+                                  (profile/subscribe (first id) {:url url :title "A"} #inst "2026-01-01T01:00:00Z")
+                                  (profile/progress id 600 3600 #inst "2026-01-01T01:00:01Z"))
+                              removed)
+                      [(library/backend (folder/store (str dir)))]
+                      (assoc profile/sync-options :at #inst "2026-01-01T01:00:02Z"))))
 
 (defn- actions
   "The episodes and positions that the gpodder API of the connector `c`
@@ -102,6 +108,17 @@
           (is (= [["https://a.example/1.mp3" 600]] (actions c {})))
           (is (.isFile (io/file sync-dir "elektrolyt-server-gpodder.edn")) "as a device of its own")
           (is (.isFile (io/file data-dir "gpodder-book.edn"))))
+        (testing "what an app uploads reaches the listener's other devices"
+          (is (= 200 (:status (response-for c :post "/api/2/subscriptions/simon/phone.json"
+                                            :headers {"authorization" "Basic c2ltb246eA=="}
+                                            :body "{\"add\": [\"https://b.example/rss\"]}"))))
+          (is (= 400 (:status (response-for c :post "/api/2/subscriptions/simon/phone.json"
+                                            :headers {"authorization" "Basic c2ltb246eA=="}
+                                            :body "{\"add\": 5}")))
+              "and a body of another shape is refused")
+          (is (contains? (set (map :url (vals (profile/subscriptions
+                                               (:profile (device/step! registry "" {:fetch fetch}))))))
+                         "https://b.example/rss")))
         (testing "the server says so to the page, with the ids of its two devices"
           (is (= {:gpodder? true :own-devices #{"elektrolyt-server" "elektrolyt-server-gpodder"}}
                  (select-keys (info c {}) [:gpodder? :own-devices]))))
@@ -148,7 +165,55 @@
           (is (= 2 (count (servers))))
           (spit phones (encrypted/encrypt (slurp phones) "a passphrase" {:iterations 1000}))
           (is (= 403 (actions c {})))
-          (is (= [] (servers)) "and writes nothing beside it"))))))
+          (is (= [] (servers)) "and writes nothing beside it"))
+        (testing "a call that ends after a step found the seal is refused, and what it wrote goes"
+          (io/delete-file phones)
+          (phone-synced! sync-dir)
+          (let [{:keys [devices]} registry
+                made (device/device! registry "")]
+            (swap! devices assoc-in ["" :gpodder]
+                   (fn [request]
+                     (swap! devices assoc "" :sealed)
+                     ((:gpodder made) request)))
+            (is (= 403 (actions c {})))
+            (is (= [] (servers)))))))))
+
+(deftest a-device-that-the-listener-removed
+  (testing "each id has a generation, which goes past those that the profile has as removed"
+    (let [removed #(reduce (fn [p id] (crdt/retire p id #inst "2026-01-01T01:00:00Z")) (profile/make "phone") %)]
+      (is (= {:library "elektrolyt-server" :gpodder "elektrolyt-server-gpodder"} (device/ids "")))
+      (is (= {:library "elektrolyt-server-2" :gpodder "elektrolyt-server-gpodder"}
+             (device/ids "" {:library 2})))
+      (is (re-matches #"elektrolyt-server-[0-9a-f]{8}-1" (:library (device/ids "alice@example.com" {:library 1}))))
+      (is (= {:library 0 :gpodder 0} (device/next-generations "" nil (removed []))))
+      (is (= {:library 2 :gpodder 0}
+             (device/next-generations "" nil (removed ["elektrolyt-server" "elektrolyt-server-1"]))))
+      (is (= {:library 1 :gpodder 3}
+             (device/next-generations "" {:library 1 :gpodder 2} (removed ["elektrolyt-server-gpodder-2"]))))))
+  (with-temp-dir
+    (fn [dir]
+      (let [sync-dir (io/file dir "sync")
+            data-dir (io/file dir "device")
+            registry (device/registry (str sync-dir) (str data-dir))
+            c        (server/connector {:port       8400
+                                        :client-dir "public"
+                                        :sync-dir   (str sync-dir)
+                                        :devices    registry})
+            later    #{"elektrolyt-server-1" "elektrolyt-server-gpodder-1"}]
+        (phone-synced! sync-dir)
+        (device/step! registry "" {:fetch fetch})
+        (actions c {})
+        (phone-synced! sync-dir ["elektrolyt-server" "elektrolyt-server-gpodder"])
+        (testing "the step that reads of it gives both devices a new id"
+          (device/step! registry "" {:fetch fetch})
+          (is (= later (:own-devices (info c {})))))
+        (testing "under which they sync again"
+          (device/step! registry "" {:fetch fetch})
+          (is (= [["https://a.example/1.mp3" 600]] (actions c {})))
+          (is (every? #(.isFile (io/file sync-dir (str % ".edn"))) later)))
+        (testing "and which a restart keeps"
+          (is (= later
+                 (set (vals (:ids (device/device! (device/registry (str sync-dir) (str data-dir)) "")))))))))))
 
 (deftest a-server-that-is-no-device
   (let [c (server/connector {:port 8400 :client-dir "public"})]

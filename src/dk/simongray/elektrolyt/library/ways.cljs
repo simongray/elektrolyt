@@ -163,13 +163,18 @@
   "Switch the library in `store` to the `kind` of way that the listener
   picked in Settings' menu, or to none for any other value. The switch is
   immediate if the browser has what the kind needs. If not, Settings asks
-  for the folder or the address first."
+  for the folder or the address first. A saved way that couldn't be read
+  is read again first, so that the choice isn't saved over it."
   [store kind]
   (let [{:keys [way] :as state} @store
-        kind (#{:server :folder :webdav :files} kind)
-        ;; nothing is known of a way that couldn't be read
-        way  (when (not= :unread (:kind way)) way)]
+        kind (#{:server :folder :webdav :files} kind)]
     (cond
+      (= :unread (:kind way))
+      (.then (restore! store)
+             #(if (= :unread (get-in @store [:way :kind]))
+                (sync/said! store "This browser still can't read how it syncs.")
+                (choose-kind! store kind)))
+
       (= kind (:kind (devices/way state)))
       (swap! store dissoc :way-draft)
 
@@ -265,8 +270,9 @@
   "Seal the sync documents of the library in `store` with the passphrase
   from the draft in Settings, then sync. A passphrase that doesn't open a
   sealed document that's already there is refused. The subscription list
-  is deleted from the folder, since it would stay readable. The status
-  line of Settings' Sync group shows how it went."
+  and the browser's playing document are deleted from the folder, since
+  they would stay readable. The status line of Settings' Sync group shows
+  how it went."
   [store]
   (let [{:keys [library way-draft] :as state} @store
         passphrase (:passphrase way-draft)
@@ -305,6 +311,10 @@
                        (.then (choose! store sealed)
                               (fn [outcome]
                                 (said (devices/status-text outcome))
+                                ;; the browser's playing document was
+                                ;; written in the clear, and is written
+                                ;; again sealed
+                                (sync/forget-playing! store (get-in library [:profile :device]))
                                 (-> (js/Promise.resolve ((:delete plain) library/opml-name))
                                     (.catch (constantly nil))))))))
             (.catch (fn [e]

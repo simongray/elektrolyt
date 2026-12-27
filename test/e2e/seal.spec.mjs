@@ -101,7 +101,39 @@ test('a passphrase seals the documents, and another device reads them once it ha
   await group.getByRole('button', { name: 'Sync now' }).click();
   await expect(group.getByRole('status')).toHaveText('Synced.');
   await expect(hint).toHaveCount(0);
+
+  // the second seals again, and the first writes nothing of a change, also after a reload
+  await there.getByLabel('Passphrase').fill(passphrase);
+  await there.getByRole('button', { name: 'Seal' }).click();
+  await expect(there.getByRole('status')).toHaveText('Synced.');
+  const second = sealed.find(name => name !== first);
+  const lost = await body(second);
+  expect(lost).toMatch(/^\{:encrypted 1/);
+  const refused = "This browser wrote nothing, since your other devices' documents are sealed.";
+  await group.getByRole('button', { name: 'Sync now' }).click();
+  await expect(group.getByRole('status')).toHaveText(refused);
+  const plain = await body(first);
+  await group.getByLabel('This browser').fill('Study');
+  await group.getByLabel('This browser').blur();
+  await page.reload();
+  await group.getByRole('button', { name: 'Sync now' }).click();
+  await expect(group.getByRole('status')).toHaveText(refused);
+  expect(await body(first)).toBe(plain);
+
+  // once the first has removed the second, that device's document no longer counts
   await context.close();
+  await group.getByRole('button', { name: /^Remove / }).click();
+  await expect.poll(documents, { timeout: 30_000 }).not.toContain(second);
+  expect(await body(first)).toContain('Study');
+
+  // a document that a new passphrase doesn't open is skipped, e.g. one that a sync client
+  // put back for the removed device, and the sync deletes it again
+  await request.put(address + second, { data: lost });
+  await group.getByLabel('Passphrase').fill('another passphrase');
+  await group.getByRole('button', { name: 'Seal' }).click();
+  await expect(group.getByRole('status')).toHaveText('Synced.');
+  await expect.poll(documents).not.toContain(second);
+  expect(await body(first)).toMatch(/^\{:encrypted 1/);
 });
 
 test('a page that syncs by hand seals the document that it saves', async ({ page, browser, show }) => {

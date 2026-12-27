@@ -241,7 +241,7 @@
                 "the documents yourself.")
    :none   "This browser doesn't sync."
    :unread (str "This browser couldn't read how it syncs, so it doesn't "
-                "sync. Load the page again, or choose a way.")})
+                "sync. Load the page again, or choose a way to try again.")})
 
 ;; The folder picker only opens from a click. The browser's permission for
 ;; the folder can lapse between visits, and renewing it takes a click too.

@@ -233,6 +233,18 @@
           "behind a proxy that passes the page's name on")
       (is (not= 403 (post! {})) "and a client that's no browser"))))
 
+(deftest a-request-that-throws
+  (let [answered ((:error server/errors)
+                  {:request {:request-method :post
+                             :uri            "/api/2/episodes/simon.json"
+                             :headers        {"authorization" "Basic c2ltb246eA=="}}}
+                  (ex-info "It threw" {}))]
+    (is (= 500 (get-in answered [:response :status])))
+    (is (not (str/includes? (pr-str (:response answered)) "c2ltb246eA==")))
+    (is (nil? (server/reported {} (ex-info "It threw" {})))
+        "so that Pedestal logs nothing of the request itself")
+    (is (nil? (server/reported {} (ex-info "Sending" {} (java.io.IOException. "Connection reset by peer")))))))
+
 (deftest names-test
   (let [named (server/connector {:port       8400
                                  :client-dir "public"
@@ -368,9 +380,11 @@
         (is (nil? (server/refusal {:sync-dir (str dir)})))
         (is (nil? (server/refusal {:sync-dir (str (io/file dir "not-there-yet"))})))
         (.mkdirs (io/file dir "alice@example.com"))
+        (.mkdirs (io/file dir ".stversions"))
         (spit (io/file dir "desktop.edn") "{}")
+        (spit (io/file dir ".stversions" "desktop~20261226-120000.edn") "{}")
         (is (nil? (server/refusal {:sync-dir (str dir)}))
-            "which an empty folder inside it isn't")
+            "which an empty folder inside it isn't, nor a hidden one of a sync client")
         (spit (io/file dir "alice@example.com" "phone.edn") "{}")
         (is (re-find #"ELEKTROLYT_LISTENER_HEADER" (server/refusal {:sync-dir (str dir)})))
         (is (nil? (server/refusal {:sync-dir (str dir) :listener-header "x-listener"})))

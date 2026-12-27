@@ -91,7 +91,10 @@ ELEKTROLYT_NAMES=elektrolyt.pi java -jar target/elektrolyt.jar -m dk.simongray.e
 
 The server listens on localhost alone and has no login, so it needs
 something in front that only your own network reaches. Set
-`ELEKTROLYT_PORT` for a port other than 8400.
+`ELEKTROLYT_PORT` for a port other than 8400. The server takes a write
+only from its own pages, so what's in front has to pass the name that
+the browser asked for on, in `Host` or `X-Forwarded-Host`, as Caddy and
+Tailscale Serve do.
 
 - **A reverse proxy** that you already run there can serve it under a name
   of your own, e.g. http://elektrolyt.pi. Over plain HTTP, a browser
@@ -134,9 +137,14 @@ reads your profile to do this, where it otherwise only keeps the
 documents. It can't read sealed ones, so a passphrase and the gpodder
 API don't go together: where the server finds sealed documents, it
 removes what it wrote and saved for that folder and stops being a device
-there. A browser still fetches its own feeds. The image's
-heap of 320 MB was sized without this device and isn't measured with it,
-so give the server more with `JDK_JAVA_OPTIONS` if it runs out.
+there. A browser still fetches its own feeds.
+
+Each minute, the server's device fetches at most two of the feeds that
+are due, and none over 20 MB, which fits the image's heap of 320 MB. So
+it takes a large library a while to get through its feeds the first
+time. If you remove the server's device in Settings, which you can
+while it's off or your documents are sealed, it joins again as a new
+device.
 
 On a machine that runs its services in Docker, build the server and a
 release of the app into an image instead, which takes neither Java nor

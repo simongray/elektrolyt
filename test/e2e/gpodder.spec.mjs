@@ -27,7 +27,7 @@ test('another podcast app gets the subscriptions from the server', async ({ page
   // an app that syncs with gpodder.net asks the server, and gets the show
   expect((await api('subscriptions/anyone/phone.json?since=0')).add).toContain(feedUrl);
 
-  // and the server's two devices are among the browser's, which can't remove them
+  // and the server's device for such apps is among the browser's, which can't remove it
   await group.getByRole('button', { name: 'Sync now' }).click();
   await expect(group.getByText("Elektrolyt's server, for gpodder apps")).toBeVisible();
   await expect(group.getByRole('button', { name: /^Remove / })).toHaveCount(0);

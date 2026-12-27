@@ -131,12 +131,18 @@ differ from the plan below:
   sync reads before it writes, which costs one more listing. Had such a
   browser written, its profile and the subscription list would lie in
   the clear beside the sealed ones, e.g. from a page over plain HTTP,
-  which can't seal.
+  which can't seal. A pull reports a sealed document only when it's
+  new, so the browser notes what it found in localStorage, where a
+  reload and its other tabs find it.
 - **Unseal writes once all the same,** or the devices could never be
   unsealed: each would wait for the others' documents. After that write
   the browser only reads until the others are unsealed too. The sealed
-  document of a device that was removed doesn't count, since it stays in
-  the folder for good.
+  document of a device that was removed doesn't count, since only a
+  device that writes deletes it.
+- **A document that the passphrase doesn't open is skipped,** where
+  like-minded's sealing store fails the whole pull over it. Otherwise
+  such a document of a removed device would stop every sync, the one
+  that deletes it included.
 - **A saved way that can't be read isn't taken for none.** A tab keeps
   the way that it has, and a page that starts without one doesn't sync
   until it reads the way or the listener chooses one. Otherwise a
@@ -171,7 +177,12 @@ differ from the plan below:
   and refuses the gpodder API until the documents are plain again.
 - **The server's devices can't be removed in Settings,** since a removed
   device can't come back under its id, and the server has no Settings to
-  join again from.
+  join again from. They can while the server is no device, e.g. over
+  sealed documents, so a device that finds itself removed takes an id
+  of a next generation, kept in its data folder.
+- **A step of the server's device fetches two feeds at most,** of 20 MB
+  at most. Under the image's heap of 320 MB, a step over 64 MB of feeds
+  passed and one over 128 MB ran out of memory (measured on 2026-12-27).
 - **A new browser still fetches its own feeds.** The server's device
   keeps only the slim part of each feed, which names the episodes for the
   gpodder API, and hands no feeds to the page.

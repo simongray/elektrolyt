@@ -29,6 +29,7 @@
             [dk.simongray.elektrolyt.library :as app-library]
             [dk.simongray.elektrolyt.library.devices :as devices]
             [dk.simongray.elektrolyt.library.refresh :as refresh]
+            [dk.simongray.elektrolyt.library.scope :as scope]
             [dk.simongray.elektrolyt.player :as player]
             [dk.simongray.elektrolyt.player.audio :as audio]
             [dk.simongray.elektrolyt.runtime :as runtime]
@@ -73,6 +74,17 @@
   unsealed
   (atom false))
 
+;; A pull fetches a document only when it has changed, so it reports a
+;; sealed one once. The cursor that remembers the document is saved with
+;; the library, which the tabs share and a reload keeps. So what the
+;; browser found is kept as long as the cursor: "check" from when a pull
+;; couldn't read a document until the browser has looked closer, and then
+;; "needed" or "wrong".
+(def seal-key
+  "The localStorage key under which this browser notes that it met
+  documents that it can't open where it syncs."
+  (scope/scoped "dk.simongray.elektrolyt.seal"))
+
 (defn plain-store
   "The document store for `way`, a map from devices/way. It reads and
   writes the documents as they are, sealed or not."
@@ -93,19 +105,34 @@
 ;; each write would derive its key every time, e.g. every few seconds
 ;; while an episode plays, so the store is kept until the way changes.
 ;; https://github.com/simongray/like-minded/blob/master/doc/reference.md#the-encrypted-envelope
+;;
+;; The sealing store rejects a document that its passphrase doesn't open,
+;; and one such document fails a whole pull. So it's fetched again as it
+;; is, and the sync skips it as a document that it can't read. Otherwise
+;; a removed device's document that was sealed with an older passphrase
+;; would stop every sync, the one that deletes it included.
 (defn document-store
   "The document store for `way`, a map from devices/way. It saves each
   listing that it makes in listed. If the way has a :passphrase, the
-  store seals the documents that it writes and opens those that it reads.
-  The same store is returned until the way changes."
+  store seals the documents that it writes and opens those that it reads,
+  and returns one that the passphrase doesn't open as it is. The same
+  store is returned until the way changes."
   [{:keys [passphrase] :as way}]
-  (let [make #(-> (cond-> (plain-store way)
-                    passphrase (encrypted/store passphrase))
-                  (update :list (fn [list]
-                                  (fn []
-                                    (.then (js/Promise.resolve (list))
-                                           (fn [documents]
-                                             (reset! listed documents)))))))]
+  (let [plain   (plain-store way)
+        sealing (when passphrase
+                  (encrypted/store plain passphrase))
+        fetch   (fn [name opts]
+                  (-> (js/Promise.resolve nil)
+                      (.then #((:fetch sealing) name opts))
+                      (.catch #((:fetch plain) name {}))))
+        make    #(-> (if sealing
+                       (assoc sealing :fetch fetch)
+                       plain)
+                     (update :list (fn [list]
+                                     (fn []
+                                       (.then (js/Promise.resolve (list))
+                                              (fn [documents]
+                                                (reset! listed documents)))))))]
     (:store (swap! made #(if (= way (:way %))
                            %
                            {:way way :store (make)})))))
@@ -166,8 +193,9 @@
                                         (constantly nil)
                                         (constantly :wrong)))))))
 
-;; A removed device's document stays in the folder. A sealed one, e.g. a
-;; lost phone's, would otherwise keep the browser from writing for good.
+;; A removed device's document stays in the folder until a device writes
+;; again. A sealed one, e.g. a lost phone's, would otherwise keep a
+;; browser that only reads from ever writing.
 (defn other-documents
   "The names of the sync documents of the listener's other devices among
   the listed `documents`, given the `profile` of this device. The
@@ -235,19 +263,23 @@
 (defn check-seal!
   "Set the :seal of `store` to what seal-of returns for the documents that
   the last listing found, so that Settings can ask for a passphrase that's
-  missing or wrong. Returns a promise of the seal. If the documents can't
-  be fetched, the seal stays as it was."
+  missing or wrong, and note it under seal-key. Returns a promise of the
+  seal, or of :unknown if the documents can't be fetched, in which case
+  the :seal and the note stay as they were."
   [store]
   (let [{:keys [library] :as state}  @store
         {:keys [passphrase] :as way} (devices/way state)]
     (if (devices/runs? way)
       (-> (seal-of way passphrase (other-documents @listed (:profile library)))
           (.then (fn [seal]
+                   (if seal
+                     (local/store! seal-key (name seal))
+                     (local/forget! seal-key))
                    (when (not= seal (:seal @store))
                      (swap! store assoc :seal seal))
                    seal))
-          (.catch #(:seal @store)))
-      (js/Promise.resolve (:seal state)))))
+          (.catch (constantly :unknown)))
+      (js/Promise.resolve :unknown))))
 
 (defn finished!
   "Merge `synced`, the result of a sync or a pull, into the library in
@@ -257,13 +289,18 @@
   delays the next sync.
 
   The seal is checked again when the step failed or skipped a document
-  that it couldn't read, and while the last check found a problem."
+  that it couldn't read, and while the last check found a problem. A
+  document that couldn't be read is noted under seal-key first, since
+  the library is saved with a cursor that doesn't fetch it again."
   [store {:keys [library report] :as synced}]
   (let [found   (set (map :id report))
         failed? (found :sync/backend-failed)]
     (when failed?
       (tel/log! {:level :warn :id :library/sync-failed :data {:report report}}
                 "The library didn't sync"))
+    (when (and (found :sync/unreadable-document)
+               (nil? (local/stored seal-key)))
+      (local/store! seal-key "check"))
     (when (or failed? (found :sync/unreadable-document) (:seal @store))
       (check-seal! store))
     (if (found :sync/overlapping-step)
@@ -281,11 +318,15 @@
 ;; could never be unsealed: each one would wait for the others' documents.
 ;; So the sync that follows Unseal writes once without reading, which is
 ;; the listener's own choice.
+;;
+;; A tab that has just loaded, or another tab, learns of the seal from
+;; the browser's note under seal-key.
 (defn step!
   "Sync the stored library of `store` through `backend`, and return a
   promise of the result, in the shape that library/sync! returns. The
   browser only pulls, and the result has :sealed? true, when it can't
-  open the sealed documents of the listener's other devices."
+  open the sealed documents of the listener's other devices. The promise
+  rejects if it couldn't look for them."
   [store backend]
   (let [library (:library @app-library/known)]
     (if (first (reset-vals! unsealed false))
@@ -295,12 +336,15 @@
                (let [found (set (map :id report))]
                  (if (found :sync/backend-failed)
                    result
-                   (.then (if (or (:seal @store) (found :sync/unreadable-document))
+                   (.then (if (or (:seal @store)
+                                  (local/stored seal-key)
+                                  (found :sync/unreadable-document))
                             (check-seal! store)
                             (js/Promise.resolve nil))
-                          #(if %
-                             (assoc result :sealed? true)
-                             (library/sync! pulled [backend]))))))))))
+                          #(case %
+                             nil      (library/sync! pulled [backend])
+                             :unknown (throw (ex-info "The other devices' documents couldn't be checked for a seal" {}))
+                             (assoc result :sealed? true))))))))))
 
 (defn named!
   "Name this browser among the devices of the library in `store`, unless
@@ -324,8 +368,11 @@
   [store]
   (let [{:keys [library seal] :as state} @store]
     ;; nothing is written beside sealed documents that the browser can't
-    ;; open
-    (when-let [told (and (live? state) (nil? seal) (audio/telling store))]
+    ;; open, which a tab that has just loaded knows from the note
+    (when-let [told (and (live? state)
+                         (nil? seal)
+                         (nil? (local/stored seal-key))
+                         (audio/telling store))]
       (let [put  (:put (document-store (devices/way state)))
             name (player/document-name (get-in library [:profile :device]))
             body (player/document told (:pull library/default-sync-cadence))]
@@ -512,11 +559,13 @@
 
 (defn moved!
   "Clear what this tab remembers of the sync store, i.e. its last listing
-  and the playing documents that it has read. It's called when the
-  browser starts syncing another way."
+  and the playing documents that it has read, and the browser's note of
+  documents there that it can't open. It's called when the browser
+  starts syncing another way."
   []
   (reset! listed nil)
-  (reset! heard {}))
+  (reset! heard {})
+  (local/forget! seal-key))
 
 (defn leave!
   "Stop syncing the library in `store` in this browser, at the listener's
@@ -600,13 +649,21 @@
   e.g. when the other devices' documents were unsealed and the browser
   can write again. When this tab's audio element starts playing
   an episode, sync that change at once and start pulling. Write the
-  playing document when player/told-anew? is true."
+  playing document when player/told-anew? is true.
+
+  While the browser can't open a sealed document, check the seal again
+  when a device was removed, since that device's document no longer
+  counts (see other-documents)."
   [store old new]
   (when (player/told-anew? (:player old) (:player new))
     (tell-devices! store))
   (when (player/began? (:player old) (:player new))
     (sync-changes! store)
     (schedule-pull! store))
+  (when (and (:seal new)
+             (not= (get-in old [:library :profile :retired])
+                   (get-in new [:library :profile :retired])))
+    (check-seal! store))
   (when-not (and (identical? (get-in old [:library :profile])
                              (get-in new [:library :profile]))
                  (= (ready? old) (ready? new))
