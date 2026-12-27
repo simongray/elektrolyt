@@ -391,14 +391,13 @@ main :is(h2, h3)[tabindex="-1"] {
     width: var(--icon-alone);
     height: var(--icon-alone);
   }
-}
 
-/* As an app on an iPhone's Home Screen (theme.js), the page started under
-   a blur that faded out some 23 px below the status bar and blurred the
-   top of the icons: measured on a screenshot of an iPhone 17 Pro, since
-   the Simulator of iOS 26.3 draws none. The icons start below that, in
-   case the sticky bar doesn't stop the blur on some version of iOS. */
-@media (width < 37.5em) {
+  /* As an app on an iPhone's Home Screen (theme.js), the page started
+     under a blur that faded out some 23 px below the status bar and
+     blurred the top of the icons: measured on a screenshot of an iPhone
+     17 Pro, since the Simulator of iOS 26.3 draws none. The icons start
+     below that, in case the sticky bar doesn't stop the blur on some
+     version of iOS. */
   :root[data-standalone] .shell > nav {
     padding-block-start: var(--space-3);
   }
@@ -1168,6 +1167,17 @@ main h1,
   align-items: center;
   justify-items: center;
   padding-block-end: var(--player-inset);
+}
+
+/* As an app on an iPhone's Home Screen (theme.js), the player reaches the
+   foot of the screen, whose round corners cut into the speed and the
+   speaker at its ends, and whose home indicator lay under Play. So there
+   the buttons stand 20 px higher, clear of both, with their ends still
+   under the seek bar's. */
+@media (width < 37.5em) {
+  :root[data-standalone] .player-transport {
+    padding-block-end: calc(var(--player-inset) + 20px);
+  }
 }
 
 .player-speed {

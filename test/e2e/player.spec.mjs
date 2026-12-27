@@ -137,6 +137,23 @@ test('a mouse resting on the speaker shows the volume, and a click mutes', async
   await expect(slider).toBeHidden();
 });
 
+// As an app on an iPhone's Home Screen the player reaches the foot of the
+// screen, where the round corners cut into its two ends and the home
+// indicator lies. No browser here has either, so this keeps the room that
+// the app leaves for them.
+test('in an app on the Home Screen, the buttons of the player stand higher, clear of the corners', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }));
+  await page.setViewportSize({ width: 402, height: 812 });
+  await page.goto(episodePath(episodes[0]));
+  await page.getByRole('main').getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Player' }).getByRole('button', { name: 'Pause' })).toBeVisible();
+  const feet = await page.evaluate(() => ['.player-speed', '.player-play', '.player-volume .icon']
+    .map(selector => innerHeight - document.querySelector(selector).getBoundingClientRect().bottom));
+  for (const foot of feet) {
+    expect(foot, 'above the home indicator, which ends 13 px up').toBeGreaterThanOrEqual(28);
+  }
+});
+
 // A phone on its side has a window some 750 by 300 px in Safari, of which
 // the phone's three rows took more than half
 test("a short window has the player's two rows of a wide one, and a phone upright its three", async ({ page }) => {

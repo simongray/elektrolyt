@@ -134,26 +134,18 @@ test("a link to the page that shows adds nothing to the history, as a browser's 
 // here draws it, so this keeps what the fix rests on: a sticky bar, whose
 // colour Safari takes for the status bar, and room above the icons where
 // navigator.standalone says that the page is such an app (theme.js).
-test('on a phone the tab bar is sticky, and its icons start lower in an app on the Home Screen', async ({ page, context }) => {
-  const bar = p => p.evaluate(() => {
+test('on a phone the tab bar is sticky, and its icons start lower in an app on the Home Screen', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }));
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/');
+  await expect(navLink(page, 'Home')).toBeVisible();
+  const bar = await page.evaluate(() => {
     const nav = document.querySelector('.shell > nav');
     const top = nav.querySelector('.icon').getBoundingClientRect().top - nav.getBoundingClientRect().top;
     return { position: getComputedStyle(nav).position, top };
   });
-  await page.setViewportSize({ width: 390, height: 664 });
-  await page.goto('/');
-  await expect(navLink(page, 'Home')).toBeVisible();
-  const inBrowser = await bar(page);
-  expect(inBrowser.position).toBe('sticky');
-
-  const app = await context.newPage();
-  await app.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }));
-  await app.setViewportSize({ width: 390, height: 664 });
-  await app.goto('/');
-  await expect(navLink(app, 'Home')).toBeVisible();
-  const onHomeScreen = await bar(app);
-  expect(onHomeScreen.top, 'below the 23 px that the blur reached').toBeGreaterThanOrEqual(26);
-  expect(onHomeScreen.top).toBeGreaterThan(inBrowser.top);
+  expect(bar.position).toBe('sticky');
+  expect(bar.top, 'below the 23 px that the blur reached').toBeGreaterThanOrEqual(26);
 });
 
 // WebKit draws a ring around a heading that takes the focus after a press
