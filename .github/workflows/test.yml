@@ -171,6 +171,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           image="ghcr.io/$GITHUB_REPOSITORY:${GITHUB_REF_NAME//\//-}"
-          docker build -t "$image" .
+          docker build --build-arg COMMIT="$GITHUB_SHA" -t "$image" .
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$image"

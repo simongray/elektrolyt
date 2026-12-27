@@ -11,10 +11,40 @@
   the release before stay, so that a tab that's still open loads its own."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
+            [clojure.java.shell :as shell]
             [clojure.string :as str])
   (:import [java.io File]
            [java.security MessageDigest]
            [java.util HexFormat]))
+
+;; A page keeps the files that it started with until it's loaded again, so
+;; a device can run an older build than the server serves. The build is
+;; marked in index.html, which the browser asks for at each load. In a
+;; script it would change the script's name of its content with every
+;; build.
+(defn commit
+  "The commit that a release is built from: the one in the environment's
+  ELEKTROLYT_COMMIT, e.g. in the build of an image, which has no
+  repository, or else the HEAD of the checkout. It's nil where neither
+  names a commit."
+  []
+  (let [sha #(some->> % str/trim (re-matches #"[0-9a-f]{7,40}"))]
+    (or (sha (System/getenv "ELEKTROLYT_COMMIT"))
+        (sha (try
+               (:out (shell/sh "git" "rev-parse" "HEAD"))
+               (catch Exception _ nil))))))
+
+(defn marked
+  "The text `html` of index.html with the build marked in its head, for
+  the app's About: the `commit` that it was built from, if known, and the
+  `time` of the build, an instant."
+  [html commit time]
+  (let [mark #(str "    <meta name=\"" %1 "\" content=\"" %2 "\">\n")]
+    (str/replace-first html "  </head>"
+                       (str (mark "build-time" time)
+                            (when commit
+                              (mark "build-commit" commit))
+                            "  </head>"))))
 
 (defn content-named?
   "Whether the `path` names a file by its content, as named-by-content

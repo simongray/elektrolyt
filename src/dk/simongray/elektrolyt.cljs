@@ -698,6 +698,7 @@
   (swap! store assoc
          :library-view (local/stored-edn library-view-key)
          :paper?       (= "paper" (local/stored document/theme-key))
+         :build        (runtime/build)
          :can-pick?    (ways/can-pick?)
          :can-seal?    (ways/can-seal?))
   (ways/follow! store)

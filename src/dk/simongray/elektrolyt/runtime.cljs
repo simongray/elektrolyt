@@ -182,6 +182,19 @@
   []
   (= "visible" js/document.visibilityState))
 
+(defn build
+  "The build that this page runs, as a release marks it in the document
+  (see server.release): a map of the :time of the build, an instant, and
+  the :commit that it was built from, if known. It's nil for a page that
+  isn't a release's, e.g. in development."
+  []
+  (let [mark #(some-> (js/document.querySelector (str "meta[name=\"" % "\"]"))
+                      (.getAttribute "content"))
+        time (some-> (mark "build-time") js/Date.)]
+    (when (and time (not (js/isNaN (.getTime time))))
+      (cond-> {:time time}
+        (mark "build-commit") (assoc :commit (mark "build-commit"))))))
+
 ;; for a motion that CSS can't gate, e.g. a scroll that a script makes,
 ;; which would else smooth every scroll of its box
 (defn motion?

@@ -151,8 +151,10 @@ release of the app into an image instead, which takes neither Java nor
 Node on the machine:
 
 ```bash
-docker build -t elektrolyt .
+docker build --build-arg COMMIT=$(git rev-parse HEAD) -t elektrolyt .
 ```
+
+The commit is for the app's About, which says which build a page runs.
 
 The build takes a while on a small machine. CI builds the same image for
 arm64 from the master branch, e.g. for a Raspberry Pi, which can pull it

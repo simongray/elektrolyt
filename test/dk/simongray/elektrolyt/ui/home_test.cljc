@@ -39,3 +39,14 @@
 (deftest no-counting-of-episodes
   (with-redefs [shows/all-shows #(throw (ex-info "counted the episodes" {}))]
     (is (= ["Up next" "You might like" "About"] (headings (state false))))))
+
+(deftest what-about-says-of-the-build
+  (let [time #inst "2026-12-27T10:04:39Z"]
+    (is (re-find #"^Build 46d787f of .+ at .+\.$"
+                 (text-of (home/build-line {:commit "46d787f0123456789abcdef" :time time})))
+        "the start of the commit and when it was built")
+    (is (re-find #"^Built on .+ at .+\.$" (text-of (home/build-line {:time time})))
+        "the time alone where the commit isn't known")
+    (is (= "A development build." (text-of (home/build-line nil))))
+    (is (re-find #"A development build\.$" (text-of (home/content {})))
+        "at the end of About")))

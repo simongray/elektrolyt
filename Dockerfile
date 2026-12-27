@@ -22,7 +22,11 @@ COPY package.json shadow-cljs.edn ./
 COPY src src
 COPY dev dev
 COPY public public
-RUN clojure -M:cljs clj-run user/release!
+# the commit that the image is built from, which the app's About shows.
+# The build has no repository to ask, so pass it:
+#     docker build --build-arg COMMIT=$(git rev-parse HEAD) -t elektrolyt .
+ARG COMMIT
+RUN ELEKTROLYT_COMMIT=$COMMIT clojure -M:cljs clj-run user/release!
 
 # the server as one jar, compiled ahead of time so that it starts fast
 FROM clojure:temurin-25-tools-deps AS server

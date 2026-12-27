@@ -64,8 +64,9 @@
   "Build a release of the app into release-dir with the `opts` of
   shadow-cljs's release, e.g. timed, and a copy of the files of public/
   but its scripts, so that the folder serves the app as public/ does, with
-  its scripts and stylesheets named by their content too. It returns
-  :done, as shadow-cljs's release does, and throws when the build fails."
+  its scripts and stylesheets named by their content too, and its
+  index.html marked with the build. It returns :done, as shadow-cljs's
+  release does, and throws when the build fails."
   ([]
    (release! {}))
   ([opts]
@@ -77,6 +78,12 @@
        (io/copy f (io/file release-dir (str path)))))
    (shadow/release! :app opts)
    (release/name-by-content! release-dir)
+   (let [index (io/file release-dir "index.html")]
+     ;; to the second, which every browser's Date reads
+     (spit index (release/marked (slurp index)
+                                 (release/commit)
+                                 (.truncatedTo (java.time.Instant/now)
+                                               java.time.temporal.ChronoUnit/SECONDS))))
    :done))
 
 (def timed

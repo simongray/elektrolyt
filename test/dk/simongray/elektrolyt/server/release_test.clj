@@ -65,3 +65,18 @@
             (is (not-any? #(.isFile (io/file dir %)) (remove (set third-names) first-names))))))
       (finally
         (run! io/delete-file (reverse (file-seq dir)))))))
+
+(deftest a-release-marked-with-its-build
+  (let [index  (slurp "public/index.html")
+        time   (java.time.Instant/parse "2026-12-27T10:04:39Z")
+        commit "46d787f0123456789abcdef0123456789abcdef0"
+        marks  #(map second (re-seq #"<meta name=\"(build-[a-z]+)\" content=\"[^\"]+\">" %))]
+    (is (empty? (marks index)) "none in the page that development serves")
+    (is (= ["build-time" "build-commit"] (marks (release/marked index commit time))))
+    (is (str/includes? (release/marked index commit time)
+                       (str "<meta name=\"build-time\" content=\"2026-12-27T10:04:39Z\">\n"
+                            "    <meta name=\"build-commit\" content=\"" commit "\">\n"
+                            "  </head>"))
+        "at the end of the head")
+    (is (= ["build-time"] (marks (release/marked index nil time)))
+        "the time alone where the commit isn't known")))
