@@ -743,15 +743,16 @@ main h1,
 }
 
 
-/* An episode's header and a show's. An episode's title is beside its
-   artwork. On a phone its facts are on a line below them and its buttons
-   on the next, and the artwork is smaller, down to 30% of a narrow
-   screen, so that the title keeps a column. In a wider window the facts
-   and the buttons are beside the artwork too, the buttons at its bottom,
-   so that the header keeps to the artwork's height where it can. A show's
-   title is beside its artwork in a wider window, and its description runs
-   below them all. The artwork's column is as wide as the artwork and its
-   margin, so a header without artwork has no such column. */
+/* An episode's header and a show's. On a phone an episode's title is
+   across the page, and its facts and buttons are beside its artwork, the
+   buttons at the artwork's bottom. A title takes one line or five, and
+   the facts and buttons differ by a row, so they keep the header to the
+   artwork's height where a title beside it wouldn't. The artwork is
+   smaller there, down to 30% of a narrow screen. In a wider window the
+   title is beside the artwork too. A show's title is beside its artwork
+   in a wider window, and its description runs below them all. The
+   artwork's column is as wide as the artwork and its margin, so a header
+   without artwork has no such column. */
 .episode-intro,
 .show-intro {
   display: grid;
@@ -759,7 +760,10 @@ main h1,
   align-items: start;
 }
 
-.episode-actions,
+.episode-intro {
+  grid-template-rows: auto auto 1fr;
+}
+
 .show-intro > .show-notes {
   grid-column: 1 / -1;
 }
@@ -777,63 +781,33 @@ main h1,
   margin-block: 0;
 }
 
-/* The parts beside the artwork: an episode's title and, in a wider
-   window, its facts, and a show's title and the error of its
+/* The parts beside the artwork: an episode's facts and buttons and, in a
+   wider window, its title, and a show's title and the error of its
    subscription */
-.episode-intro img {
-  grid-row: 1;
-}
-
 .episode-intro > hgroup,
 .episode-intro > p,
+.episode-actions,
 .show-intro > .with-bookmark,
 .show-intro > p {
   grid-column: 2;
 }
 
 .episode-actions {
-  margin-top: var(--space-3);
+  align-self: end;
+  margin-top: var(--space-2);
 }
 
-/* On a phone an episode's facts are on a line of their own, the same
-   space below its artwork or its title, whichever ends lower. A show's
-   artwork is a cover across the page there, between its title and its
-   description, since the artwork is what a listener knows a show by. */
+/* A show's artwork is a cover across the page on a phone, between its
+   title and its description, since the artwork is what a listener knows a
+   show by */
 @media (width < 37.5em) {
   .episode-intro > hgroup {
-    margin-bottom: 0;
-  }
-
-  .episode-intro > p {
-    grid-column: 1 / -1;
-    margin-top: var(--space-3);
-  }
-
-  /* A long title (episode/ui) is across the page instead, and the facts
-     and the buttons are beside the artwork in its place, the buttons at
-     its bottom */
-  .episode-intro.long-title {
-    grid-template-rows: auto auto 1fr;
-  }
-
-  .episode-intro.long-title > hgroup {
     grid-column: 1 / -1;
     margin-bottom: var(--space-3);
   }
 
-  .episode-intro.long-title img {
+  .episode-intro img {
     grid-row: 2 / span 2;
-  }
-
-  .episode-intro.long-title > p {
-    grid-column: 2;
-    margin-top: 0;
-  }
-
-  .episode-intro.long-title > .episode-actions {
-    grid-column: 2;
-    align-self: end;
-    margin-top: var(--space-2);
   }
 
   .show-intro > .with-bookmark,
@@ -848,22 +822,21 @@ main h1,
   }
 }
 
-/* The box that marks an episode done, last in its line of facts: it stays
-   on one line with its word, and the two are a target taller than the
-   line without moving it, past the 24 px of WCAG 2.2, SC 2.5.8 Target
-   Size (Minimum). The word keeps to the baseline of the facts, and the
-   box is in the middle of its line, since a box's own baseline differs by
-   browser: Safari on iOS hung it well below the word. */
-.episode-intro p label {
+/* The box that marks an episode done, after its buttons and as tall as
+   they are, which makes it a target past the 24 px of WCAG 2.2, SC 2.5.8
+   Target Size (Minimum). Its word has the line height of the buttons'
+   words, which puts the two on one baseline: with the text's taller line,
+   Chrome drew it 0.9 px above theirs. The box is in the middle of that
+   line, since a box's own baseline differs by browser: Safari on iOS hung
+   it well below the word. */
+.episode-actions > label {
   display: inline-flex;
-  align-items: baseline;
-  margin-block: -0.3em;
-  padding-block: 0.3em;
+  align-items: center;
+  line-height: normal;
   white-space: nowrap;
 }
 
-.episode-intro p input[type="checkbox"] {
-  align-self: center;
+.episode-actions input[type="checkbox"] {
   margin: 0 0.35em 0 0;
 }
 
@@ -872,10 +845,6 @@ main h1,
 }
 
 @media (min-width: 37.5em) {
-  .episode-intro {
-    grid-template-rows: auto auto 1fr;
-  }
-
   .show-intro {
     grid-template-rows: auto 1fr;
   }
@@ -884,12 +853,6 @@ main h1,
   .show-intro img {
     grid-row: 1 / -1;
     width: 10rem;
-  }
-
-  .episode-actions {
-    grid-column: 2;
-    align-self: end;
-    margin-top: var(--space-2);
   }
 }
 
@@ -2195,14 +2158,32 @@ section > h2 + p[role="status"] {
   min-inline-size: 0;
 }
 
-/* the first group of a page, or of each column, has no rule to clear (look.css) */
-.columns > div:first-child > .settings-group:first-child {
-  padding-block-start: 0;
+/* The Settings page's groups flow from one column to the next in a wide
+   window, each whole, so that the browser ends the two columns near each
+   other whatever the groups hold. Nothing tells a column's first group
+   from the others, and the first heading of a page has no rule above it
+   on any other page. So the groups start a rule and its room above their
+   place, and the rule of each column's first group is cut off there. The
+   cut leaves room for a focus ring around that group's heading. The room
+   between two groups is inside the first of them, and the last group's
+   is taken back, since Safari keeps a margin at the top of a column where
+   a column breaks before it, which it should drop.
+   https://drafts.csswg.org/css-break-3/#break-margins */
+.columns.flow {
+  display: block;
+  margin-block: calc(var(--space-5) - var(--space-3) - 1px) calc(-1 * var(--space-5));
+  clip-path: inset(var(--space-2) -1em -1em -1em);
+}
+
+.columns.flow > .settings-group {
+  break-inside: avoid;
+  padding-block-end: var(--space-5);
 }
 
 @container (inline-size >= 51em) {
-  .columns > div > .settings-group:first-child {
-    padding-block-start: 0;
+  .columns.flow {
+    column-count: 2;
+    column-gap: var(--space-5);
   }
 }
 
@@ -2289,14 +2270,12 @@ ol.setting-rows {
   grid-row: 1;
 }
 
-/* In a narrow place, a hint has the row's whole width under its title and a
-   switch. The label of a text field goes above it, as in GOV.UK's forms,
-   and a button goes under its hint, which it would otherwise squeeze. A
-   select stays at the end of its label's line down to the narrowest phone,
-   where a long label wraps beside it, so that every select of a page sits
-   in one place. Only in a narrower place, e.g. the margin of a show's page,
-   does its label go above it.
-   https://design-system.service.gov.uk/components/select/ */
+/* In a narrow place, a hint has the row's whole width, under its title
+   and the control that ends the title's line: a switch, a select or a
+   button. A long title wraps beside its control, so that every control of
+   a page sits in one place. The label of a text field goes above it, as
+   in GOV.UK's forms.
+   https://design-system.service.gov.uk/components/text-input/ */
 @container (inline-size < 24em) {
   .setting > p {
     grid-column: 1 / -1;
@@ -2306,26 +2285,23 @@ ol.setting-rows {
     grid-row: 1;
   }
 
-  .setting:has(> .setting-control > :is(input:is([type="text"], [type="password"]), button:not(.icon-button), .file-button)) {
+  .setting:has(> .setting-control > input:is([type="text"], [type="password"])) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* Further from the words above it than a hint is from its title, and a
-     block, so that it follows the alignment of those words, e.g. to the end
-     of the margin of a show's page */
-  .setting:has(> .setting-control > :is(input:is([type="text"], [type="password"]), button:not(.icon-button), .file-button)) > .setting-control {
+  /* further from the words above it than a hint is from its title */
+  .setting:has(> .setting-control > input:is([type="text"], [type="password"])) > .setting-control {
     display: block;
     grid-column: 1;
     grid-row: auto;
     margin-block-start: var(--space-1);
   }
-
-  /* two buttons of one row, which the block leaves no gap between */
-  .setting-control > button + button {
-    margin-inline-start: var(--space-2);
-  }
 }
 
+/* Only in a narrower place, e.g. the margin of a show's page, does a
+   select's label go above it. The select is a block there, so that it
+   follows the alignment of those words, which is the end of that margin.
+   https://design-system.service.gov.uk/components/select/ */
 @container (inline-size < 17rem) {
   .setting:has(> .setting-control > .select) {
     grid-template-columns: minmax(0, 1fr);

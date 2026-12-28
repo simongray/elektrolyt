@@ -173,15 +173,6 @@
         (is (= ["Episode 2: The Present" "A Show"] (map text-of (rest (second header))))
             "its header beginning with its heading, and its show as the subtitle")))))
 
-(deftest a-long-title-across-the-page
-  (let [state (episode-page nil)
-        page  (episode-ui/route-page state)
-        tag   #(first (episode-ui/intro state [:h1 %] (assoc page :title %)))]
-    (is (= :header.episode-intro (tag (apply str (repeat 60 "a"))))
-        "beside the artwork up to 60 characters")
-    (is (= :header.episode-intro.long-title (tag (apply str (repeat 61 "a"))))
-        "and marked for the layout past them")))
-
 (deftest an-episode-in-its-shows-language
   (let [x (ui/page (assoc-in (episode-page nil) [:feeds episode-test/url :feed :rss/language] "de"))]
     (is (= "de" (lang-of :h1 x)) "its title")
@@ -204,15 +195,17 @@
   (let [state (episode-page nil)
         page  (episode-ui/route-page state)
         intro #(episode-ui/intro state [:h1 "Episode 2"] (merge page %))]
-    (is (= "Episode 2, 1h, Explicit, Done"
+    (is (= "Episode 2, 1h, Explicit"
            (spoken (first (elements :p.facts (intro {:numbering {:type "full" :episode 2} :published nil
                                                      :explicit? true})))))
-        "after the show, which is the heading's subtitle, with the checkbox that marks it played last")
-    (is (= "Episode 2, 1h, From drpodcast.nu, Done"
+        "after the show, which is the heading's subtitle")
+    (is (= "Done" (text-of (last (first (elements :div.episode-actions (intro nil))))))
+        "with the checkbox that marks it played after the buttons")
+    (is (= "Episode 2, 1h, From drpodcast.nu"
            (spoken (first (elements :p.facts (intro {:numbering  {:type "full" :episode 2} :published nil
                                                      :supplement "https://drpodcast.nu/genstart/feed.xml"})))))
         "and the feed it came from when that isn't its show's own")
-    (is (= "Episode 2, 1h 2m, Done"
+    (is (= "Episode 2, 1h 2m"
            (spoken (first (elements :p.facts (episode-ui/intro (assoc-in state [:episodes (:id page) :result :duration] 3720)
                                                                [:h1 "Episode 2"]
                                                                (merge page {:numbering {:type "full" :episode 2} :published nil}))))))

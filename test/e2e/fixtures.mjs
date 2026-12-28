@@ -34,12 +34,14 @@ export const episodes = [
 ];
 
 /** The RSS item of the `episode`, with its notes in three fields, as
-    many hosts write them, each with other words. */
-function item({ guid, title, published }) {
+    many hosts write them, each with other words, and its number, if it
+    has one. */
+function item({ guid, title, published, number }) {
   return `
     <item>
       <guid isPermaLink="false">${guid}</guid>
-      <title>${title}</title>
+      <title>${title}</title>${number ? `
+      <itunes:episode>${number}</itunes:episode>` : ''}
       <pubDate>${new Date(published).toUTCString()}</pubDate>
       <description>Short notes of ${title}.</description>
       <content:encoded><![CDATA[<p>The notes of ${title}, in full.</p>]]></content:encoded>

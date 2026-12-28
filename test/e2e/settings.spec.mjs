@@ -39,12 +39,24 @@ test('the groups sit in two columns where there is room, and in one on a phone',
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/settings');
   await expect(main.getByRole('heading', { name: 'This browser' })).toBeVisible();
-  const [appearance, search] = [await heading('Appearance'), await heading('Search')];
-  expect(search.y).toBe(appearance.y);
-  expect(search.x).toBeGreaterThan(appearance.x);
-  const rights = await main.locator('.columns > div:first-child .setting-control').evaluateAll(controls =>
-    controls.map(control => Math.round(control.getBoundingClientRect().right)));
-  expect(new Set(rights).size, 'every control ends on one edge').toBe(1);
+  // the browser chooses the group that starts the second column, by what
+  // the groups hold, so the test finds the columns by where the groups are
+  const groups = await main.locator('.settings-group').evaluateAll(groups => groups.map(group => {
+    const { left, top, bottom } = group.getBoundingClientRect();
+    return {
+      left: Math.round(left),
+      heading: Math.round(group.querySelector('h2').getBoundingClientRect().top),
+      height: bottom - top,
+      bottom,
+      rights: [...group.querySelectorAll('.setting-control')].map(control => Math.round(control.getBoundingClientRect().right)),
+    };
+  }));
+  const [first, second, ...more] = Object.values(Object.groupBy(groups, group => group.left));
+  expect(more, 'two columns').toEqual([]);
+  expect(second[0].heading, 'whose first headings are level').toBe(first[0].heading);
+  expect(Math.abs(first.at(-1).bottom - second.at(-1).bottom), 'and which end within a group of each other')
+    .toBeLessThan(Math.max(...groups.map(group => group.height)));
+  expect(new Set(first.flatMap(group => group.rights)).size, 'every control of a column ends on one edge').toBe(1);
 
   await page.setViewportSize({ width: 320, height: 700 });
   const [narrowAppearance, narrowSearch] = [await heading('Appearance'), await heading('Search')];
@@ -54,6 +66,13 @@ test('the groups sit in two columns where there is room, and in one on a phone',
   const [label, select] = [await main.getByText('Contrast').boundingBox(), await main.getByLabel('Contrast').boundingBox()];
   expect(select.x, "a select at the end of its label's line").toBeGreaterThan(label.x + label.width);
   expect(Math.abs(select.y + select.height / 2 - label.y - label.height / 2)).toBeLessThan(select.height / 2);
+  const title = await main.getByText('Export as an OPML file').boundingBox();
+  const button = await main.getByRole('button', { name: 'Export as OPML' }).boundingBox();
+  const hint = await main.getByText('A file of the shows in your library').boundingBox();
+  expect(button.x, "and a button at the end of its title's line, on the selects' edge").toBeGreaterThan(title.x + title.width);
+  expect(Math.round(button.x + button.width)).toBe(Math.round(select.x + select.width));
+  expect(hint.y, 'with its hint under them both').toBeGreaterThanOrEqual(button.y + button.height);
+  expect(Math.round(hint.width)).toBe(Math.round(button.x + button.width - title.x));
 });
 
 test('the keyboard goes down one column and then the other, and finds the file picker', async ({ page }) => {

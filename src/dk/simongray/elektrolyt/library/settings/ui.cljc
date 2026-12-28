@@ -511,7 +511,7 @@
       persisted?       (row "This browser keeps the library until you clear the site's data.")
       :else            (row "This browser may clear the library when the device runs low on space."
                             (setting/button "keeping-the-library" [:storage/persist]
-                                            "Ask the browser to keep it")))))
+                                            "Ask to keep it")))))
 
 (defn this-browser
   "How this browser keeps the library, from the :storage in `state`, and
@@ -535,21 +535,20 @@
                      "Clear" [:span.visually-hidden " the searches and shows"]]))
    (status state :this-browser)))
 
-;; The groups keep to their columns rather than flow between them, so that
-;; none jumps to the other column when something in one changes its height.
-;; How the app looks and plays is on the left, and where shows come from
-;; and where they're kept on the right.
+;; How the app looks and plays comes first, then where shows come from and
+;; where they're kept. In a wide window the groups flow from one column to
+;; the next (layout.css), so that the two end near each other whatever a
+;; group holds, e.g. the Sync group with a listener's devices. The price is
+;; that a group can move to the other column when one of them grows.
 (defn content
   "The content of the Settings page for `state`, below its heading."
   [state]
-  [:div.columns
-   [:div
-    (appearance state)
-    (playback state)
-    (recommendations state)]
-   [:div
-    (search-directories state)
-    (special state)
-    (subscriptions state)
-    (syncing state)
-    (this-browser state)]])
+  [:div.columns.flow
+   (appearance state)
+   (playback state)
+   (recommendations state)
+   (search-directories state)
+   (special state)
+   (subscriptions state)
+   (syncing state)
+   (this-browser state)])

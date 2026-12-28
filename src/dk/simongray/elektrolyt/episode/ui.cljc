@@ -134,8 +134,9 @@
 
 ;; Played is a state of the episode, which the listener sets and which
 ;; hearing it to its end sets too. So it's a checkbox with one label for
-;; both states, among the facts, where the page says it. Its change moves
-;; no focus and opens nothing (WCAG 2.2, SC 3.2.2 On Input).
+;; both states. Its change moves no focus and opens nothing (WCAG 2.2,
+;; SC 3.2.2 On Input). The buttons before it come and go, so it has a
+;; key, which keeps the focus on it.
 ;; https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/
 ;; https://www.w3.org/WAI/WCAG22/Understanding/on-input.html
 ;;
@@ -145,7 +146,7 @@
   `entry` in the profile, and marks it played or unplayed."
   [{:keys [id title] :as page} entry]
   (let [played? (boolean (:played? entry))]
-    [:label
+    [:label {:replicant/key mark-id}
      [:input {:type    "checkbox"
               :id      mark-id
               :checked played?
@@ -208,18 +209,14 @@
 ;; https://html.spec.whatwg.org/multipage/sections.html#the-hgroup-element
 (defn intro
   "The header of the article of the episode `page` in `state`: the
-  `heading` with its show, the artwork, the facts, the last of which marks
-  it played, and the buttons that play and queue it."
-  [state heading {:keys [id title show language numbering published explicit? ai-content? supplement]
+  `heading` with its show, the artwork, the facts, and the buttons that
+  play and queue it, with the box that marks it played after them."
+  [state heading {:keys [id show language numbering published explicit? ai-content? supplement]
                   :as   page}]
   (let [entry    (player/entry (:library state) id)
         ;; as the player has it: what it measured, then the files, then the feed
         duration (or (:duration entry) (get-in state [:episodes id :result :duration]) (:duration page))]
-    ;; On a phone the title is beside the artwork, where most titles of
-    ;; more than 60 characters take five lines or more, so the layout puts
-    ;; such a title across the page (layout.css). Of 80 titles of four
-    ;; shows, 24 were that long.
-    [(if (< 60 (count title)) :header.episode-intro.long-title :header.episode-intro)
+    [:header.episode-intro
      [:hgroup heading [:p [:a {:href (:href show) :lang (text/lang language)} (:title show)]]]
      (artwork/img page 256 (merge {:fetchpriority "high" :sizes artwork/intro-sizes :under true}
                                   (colors/placeholder state page)))
@@ -229,12 +226,12 @@
                (facts-ui/time-left duration entry)
                (when explicit? "Explicit")
                (when ai-content? "Made with AI")
-               (facts-ui/labelled-source supplement)
-               (played-box page entry)]))
+               (facts-ui/labelled-source supplement)]))
      [:div.episode-actions
       (play-button page (:player state) entry (player/start-time duration (link-time state)))
       (queue-buttons page (queue/place state id))
-      (mark-buttons state page entry)]]))
+      (mark-buttons state page entry)
+      (played-box page entry)]]))
 
 (defn source
   "The site of the feed `supplement` that an episode came from, as a link

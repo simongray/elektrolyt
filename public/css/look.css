@@ -756,7 +756,8 @@ hr {
    small caps, as a book's chapter opens, the chapters as a contents of
    times and titles, and the transcript hyphenated as the notes are, by its
    own language */
-.episode-intro p {
+.episode-intro p,
+.episode-actions > label {
   color: var(--ink-2);
   font-size: var(--step--1);
 }
@@ -1238,21 +1239,12 @@ search p {
 }
 
 
-/* Settings: each group under a rule, rather than in the fieldset's box, but
-   for the first of a page, or of each column, which no other page has */
+/* Settings: each group under a rule, rather than in the fieldset's box. The
+   rule of the first group of a page, or of each column, is cut off
+   (layout.css), since no other page has one there. */
 .settings-group {
   border: 0;
   border-top: 1px solid var(--rule-soft);
-}
-
-.columns > div:first-child > .settings-group:first-child {
-  border-top: 0;
-}
-
-@container (inline-size >= 51em) {
-  .columns > div > .settings-group:first-child {
-    border-top: 0;
-  }
 }
 
 .setting p,

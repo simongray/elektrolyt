@@ -278,7 +278,7 @@
 (deftest how-this-browser-keeps-the-library
   (let [shown #(text-of (settings-ui/this-browser {:storage %}))]
     (is (re-find #"Asking the browser" (shown nil)))
-    (is (re-find #"may clear the library.*Ask the browser to keep it"
+    (is (re-find #"may clear the library.*Ask to keep it"
                  (shown {:supported? true :persisted? false :usage 1234567})))
     (is (re-find #"keeps the library until you clear.*1\.2 MB"
                  (shown {:supported? true :persisted? true :usage 1234567})))
@@ -288,10 +288,12 @@
     (is (= "Clear the searches and shows" (text-of button))
         "and a button that clears what the cache keeps")))
 
-(deftest the-columns-of-the-settings-page
-  (let [[_ left right] (settings-ui/content {:library inbox-test/lib})
-        headings       #(map text-of (elements :h2 %))]
-    (is (= ["Appearance" "Playback" "Recommendations"] (headings left))
-        "how the app looks and plays on the left")
-    (is (= ["Search" "Special settings" "Subscriptions" "Sync" "This browser"] (headings right))
-        "and where shows come from and where they're kept on the right")))
+(deftest the-groups-of-the-settings-page
+  (let [[tag & groups] (settings-ui/content {:library inbox-test/lib})]
+    (is (= :div.columns.flow tag) "which flow from one column to the next")
+    (is (= ["Appearance" "Playback" "Recommendations"
+            "Search" "Special settings" "Subscriptions" "Sync" "This browser"]
+           (map text-of (elements :h2 groups)))
+        "how the app looks and plays, then where shows come from and where they're kept")
+    (is (every? #(= :fieldset.settings-group (first %)) groups)
+        "with nothing around a group, so that each can go to either column")))
