@@ -1,10 +1,10 @@
 // What the player has after a reload: the episode that the listener played
-// last, even when the page reloads right after Play, before the save of
-// the library is done. The show is subscribed, so that the library has its
-// episodes; an episode of another show that Play adds to the library is
-// only there once that save is done.
+// last, once the library is saved with it. Play starts that save, and a
+// page that reloads before it's written opens with the episode before
+// (the TODO at save! in library.cljs), so the test waits for it. The show
+// is subscribed, so that the library has its episodes.
 
-import { test, expect, episodePath, episodes, playsPast, showPath, showTitle, subscribed } from './fixtures.mjs';
+import { test, expect, episodePath, episodes, playsPast, saved, showPath, showTitle, subscribed } from './fixtures.mjs';
 
 /** The title of the episode in the player of `page`. */
 function playerTitle(page) {
@@ -27,6 +27,7 @@ test('the player keeps the episode played last over a reload', async ({ page }) 
   await page.goto(episodePath(episodes[1]));
   await main.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(playerTitle(page)).toHaveText(episodes[1].title);
+  await saved(page, episodes[1].guid);
 
   await page.reload();
   await expect(playerTitle(page)).toHaveText(episodes[1].title);

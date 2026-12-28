@@ -134,14 +134,20 @@ export function syncGroup(page) {
 }
 
 /**
- * Wait until the library that the `page` keeps is saved with the show. A
- * page that loads right after Subscribe can go before the save, and then
- * it opens without the subscription.
+ * Wait until the library that the `page` keeps is saved with `text` in it,
+ * e.g. the guid of an episode that the listener just played. A page that
+ * loads right after a change can go before the save, and then it opens
+ * without the change.
  */
-export async function subscribed(page) {
+export async function saved(page, text) {
   const library = () => read(page, 'dk.simongray.elektrolyt.library', 'library.transit.json');
-  await expect.poll(async () => (await library())?.includes(showGuid), 'the library is saved with the show')
+  await expect.poll(async () => (await library())?.includes(text), `the library is saved with ${text}`)
     .toBe(true);
+}
+
+/** Wait until the library that the `page` keeps is saved with the show. */
+export function subscribed(page) {
+  return saved(page, showGuid);
 }
 
 /** The names of the documents in the like-minded database `name`, or the body of its `document`. */

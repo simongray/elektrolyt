@@ -155,6 +155,10 @@
       (runtime/warn-before-leaving! (saves/shown? status))))
   written)
 
+;; TODO: the operations that wait are lost when the tab goes before their
+;; save is written, e.g. at a reload within a moment of Play, which then
+;; brings back the episode before. Keeping them in localStorage until a
+;; save has them would close that.
 (defn save!
   "A promise of writing this tab's waiting operations from the `state`
   atom once its earlier reads and writes are done. A write that fails is
