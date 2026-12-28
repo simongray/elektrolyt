@@ -450,18 +450,22 @@ select:active,
 }
 
 /* a filled button, whose fill lightens as a plain key's face does */
-button.primary {
+button.primary,
+a.action {
   color: var(--accent-ink);
   background: var(--grain) 0 0 / var(--grain-size), var(--accent);
 }
 
 button.primary:focus-visible,
-button.primary:active {
+button.primary:active,
+a.action:focus-visible,
+a.action:active {
   background: var(--grain) 0 0 / var(--grain-size), var(--seed-accent-hover);
 }
 
 @media (hover: hover) {
-  button.primary:hover {
+  button.primary:hover,
+  a.action:hover {
     background: var(--grain) 0 0 / var(--grain-size), var(--seed-accent-hover);
   }
 }
@@ -473,23 +477,10 @@ a.action {
   font-family: var(--font-ui);
   font-size: var(--step--1);
   font-weight: var(--weight-strong);
-  color: var(--accent-ink);
   text-decoration: none;
-  background: var(--grain) 0 0 / var(--grain-size), var(--accent);
   border: 1px solid transparent;
   border-radius: var(--radius);
   box-shadow: var(--raised);
-}
-
-a.action:focus-visible,
-a.action:active {
-  background: var(--grain) 0 0 / var(--grain-size), var(--seed-accent-hover);
-}
-
-@media (hover: hover) {
-  a.action:hover {
-    background: var(--grain) 0 0 / var(--grain-size), var(--seed-accent-hover);
-  }
 }
 
 /* A heading that opens what's below it: its own words, with a caret

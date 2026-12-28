@@ -330,9 +330,8 @@ hgroup > p {
    than beside the rail with all the room on its other side. A page that
    fills any width, e.g. the Library's tiles, names none. */
 .shell > main > .paper {
-  --inline: max(var(--gutter), calc((100% - var(--page, 100%)) / 2));
   min-block-size: 100%;
-  padding: var(--space-5) var(--inline);
+  padding: var(--space-5) var(--gutter);
   container-type: inline-size;
 }
 
@@ -472,7 +471,7 @@ main :is(h2, h3)[tabindex="-1"] {
 
   /* as far from the rail's edge as from the top of the page */
   .shell > main > .paper {
-    --inline: max(var(--space-5), calc((100% - var(--page, 100%)) / 2));
+    padding-inline: max(var(--space-5), calc((100% - var(--page, 100%)) / 2));
   }
 }
 
@@ -792,7 +791,11 @@ main h1,
   grid-column: 2;
 }
 
+/* The buttons of an episode's page wrap below each other on a phone */
 .episode-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
   align-self: end;
   margin-top: var(--space-2);
 }
@@ -838,10 +841,6 @@ main h1,
 
 .episode-actions input[type="checkbox"] {
   margin: 0 0.35em 0 0;
-}
-
-.episode-intro button {
-  justify-self: start;
 }
 
 @media (min-width: 37.5em) {
@@ -1725,15 +1724,6 @@ main h1,
 }
 
 
-/* The buttons of an episode's page wrap below each other on a phone */
-.episode-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5em;
-}
-
-
-
 /* The link of an artwork beside its title, which leaves the artwork in
    the layout of the row as if it weren't there */
 .artwork-link {
@@ -2159,12 +2149,11 @@ section > h2 + p[role="status"] {
 }
 
 /* The Settings page's groups flow from one column to the next in a wide
-   window, each whole, so that the browser ends the two columns near each
-   other whatever the groups hold. Nothing tells a column's first group
-   from the others, and the first heading of a page has no rule above it
-   on any other page. So the groups start a rule and its room above their
-   place, and the rule of each column's first group is cut off there. The
-   cut leaves room for a focus ring around that group's heading. The room
+   window, each whole. Nothing tells a column's first group from the
+   others, and the first heading of a page has no rule above it on any
+   other page. So the groups start a rule and its room above their place,
+   and the rule of each column's first group is cut off there. The cut
+   leaves room for a focus ring around that group's heading. The room
    between two groups is inside the first of them, and the last group's
    is taken back, since Safari keeps a margin at the top of a column where
    a column breaks before it, which it should drop.
@@ -2291,23 +2280,6 @@ ol.setting-rows {
 
   /* further from the words above it than a hint is from its title */
   .setting:has(> .setting-control > input:is([type="text"], [type="password"])) > .setting-control {
-    display: block;
-    grid-column: 1;
-    grid-row: auto;
-    margin-block-start: var(--space-1);
-  }
-}
-
-/* Only in a narrower place, e.g. the margin of a show's page, does a
-   select's label go above it. The select is a block there, so that it
-   follows the alignment of those words, which is the end of that margin.
-   https://design-system.service.gov.uk/components/select/ */
-@container (inline-size < 17rem) {
-  .setting:has(> .setting-control > .select) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .setting:has(> .setting-control > .select) > .setting-control {
     display: block;
     grid-column: 1;
     grid-row: auto;
