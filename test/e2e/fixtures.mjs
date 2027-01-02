@@ -95,12 +95,6 @@ export function navLink(page, title) {
   return page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: title });
 }
 
-/** The unit in px in the `page`'s window, which every size is a multiple
-    of (tokens.css). */
-export function unit(page) {
-  return page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
-}
-
 // Safari's Tab goes to the next field or pop-up menu, and its Option-Tab
 // to the next clickable item too, unless the listener swaps the two in
 // Safari's settings

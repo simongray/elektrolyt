@@ -76,10 +76,9 @@
   --cap-height: 0.671;
   --line-middle: 0.415;
 
-  /* The type's sizes, each 7/6 of the one before to the nearest sixteenth
-     of the unit (below), which is a whole pixel on a phone. None has a
-     part that follows the viewport, so that zooming to 200% still
-     enlarges them (WCAG 2.2, SC 1.4.4).
+  /* The type's sizes, each 7/6 of the one before to the nearest pixel.
+     None has a part that follows the viewport, so that zooming to 200%
+     still enlarges them (WCAG 2.2, SC 1.4.4).
      https://adrianroselli.com/2019/12/responsive-type-and-zoom.html */
   --step--1: 0.9375rem;
   --step-0: 1.0625rem;
@@ -88,11 +87,14 @@
   --step-3: 1.75rem;
   --step-4: 2rem;
   --step-5: 2.375rem;
-  /* show notes, between two steps */
+  --step-6: 2.75rem;
+  /* Show notes, between two steps and the same on every screen. By Legge
+     and Bigelow's measure, the angle of the x-height at the eye, 18 px is
+     0.23° on a phone at a book's 36 cm, where books are set, and 0.2° on a
+     laptop at a display's 50 cm, where reading starts to be fluent.
+     https://doi.org/10.1167/11.5.8 */
   --step-text: 1.125rem;
-  /* a page's title, the one text that changes step with the window
-     (below), up to about twice the show notes, the step that Legge and
-     Bigelow found from a newspaper's text to its subheads */
+  /* a page's title, which changes step with the window (below) */
   --step-title: var(--step-3);
   --leading: 1.45;
   --leading-text: 1.6;
@@ -117,18 +119,18 @@
   --lift: 0 0 5px oklch(0% 0 0 / 0.3);
   /* artwork's corners, barely rounded, as a printed square's are */
   --artwork-radius: 3px;
-  /* the least height of a control, 36 px on a phone: past the 24 px of
-     WCAG 2.2, SC 2.5.8 Target Size (Minimum), and low enough to keep a row
-     of them compact; the links of the navigation have the target of an
-     icon alone (layout.css)
+  /* the least height of a control, 36 px: past the 24 px of WCAG 2.2,
+     SC 2.5.8 Target Size (Minimum), and low enough to keep a row of them
+     compact; the links of the navigation have the target of an icon alone
+     (layout.css)
      https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html */
   --control-height: 2.25rem;
   /* An icon's three sizes, by the text it's with. Among words it's as
      tall as they are. Before a word in a button it's a little larger,
      since its lines are thinner than the letters' stems. Alone, e.g.
-     Play, it's 32 px on a phone, where its lines are as heavy as the
-     stems of the text's letters in Charis Regular, in a target of the
-     44 px of WCAG 2.2, SC 2.5.5 Target Size (Enhanced).
+     Play, it's 32 px, where its lines are as heavy as the stems of the
+     text's letters in Charis Regular, in a target of the 44 px of WCAG
+     2.2, SC 2.5.5 Target Size (Enhanced).
      https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html */
   --icon-in-text: 1em;
   --icon-with-word: 1.25em;
@@ -212,44 +214,31 @@
   --print-blend: multiply;
 }
 
-/* The unit: every size is a multiple of the root's, in rem or em, so that
-   everything keeps its proportions, and the root's follows the window,
-   since a wider window is mostly a screen farther from the eye. By Legge
-   and Bigelow's measure, the angle of the x-height at the eye, reading is
-   fluent from 0.2° and books are set at 0.24°. Show notes are 0.23° on a
-   phone at a book's 36 cm, and these steps keep them at 0.22° on a laptop
-   at a display's 50 cm. The unit is a share of the reader's own default,
-   and changes where the layout does (layout.css) and for a large screen.
-   https://doi.org/10.1167/11.5.8 */
+/* Only the headings follow the window. Show notes, small text, controls
+   and room keep one size on every screen, since a phone's sizes look too
+   large on a desktop: Apple scales an iPad's app to 77% on a Mac, and
+   GOV.UK keeps its body at 19 px and grows its headings. From 800 px the
+   app's other text is as large as the show notes.
+   https://developer.apple.com/design/human-interface-guidelines/mac-catalyst
+   https://github.com/alphagov/govuk-frontend/blob/main/packages/govuk-frontend/src/govuk/settings/_typography-responsive.scss */
 @media (min-width: 37.5em) {
   :root {
     --step-title: var(--step-4);
-    font-size: 106.25%;
   }
 }
 
 @media (min-width: 50em) {
   :root {
-    font-size: 112.5%;
+    --step-0: 1.125rem;
+    --step-1: 1.40625rem;
+    --step-2: 1.6875rem;
+    --step-title: var(--step-5);
   }
 }
 
 @media (min-width: 90em) {
   :root {
-    --step-title: var(--step-5);
-  }
-}
-
-@media (min-width: 120em) {
-  :root {
-    font-size: 125%;
-  }
-}
-
-/* a short window is a phone on its side, still in the hand */
-@media (max-height: 30em) {
-  :root {
-    font-size: 100%;
+    --step-title: var(--step-6);
   }
 }
 

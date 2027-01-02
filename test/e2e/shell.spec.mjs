@@ -1,6 +1,6 @@
 // The shell around every page: the header, the navigation and the player.
 
-import { test, expect, episodePath, episodes, navLink, showPath, showTitle, subscribed, unit } from './fixtures.mjs';
+import { test, expect, episodePath, episodes, navLink, showPath, showTitle, subscribed } from './fixtures.mjs';
 
 /** Where the main content starts, and how wide the rail is, on the `page`. */
 function shell(page) {
@@ -43,10 +43,10 @@ test('the first heading lies as far under the title on every page', async ({ pag
 
   for (const [link, first] of [['Home', 'Up next'], ['Library', 'Inbox'], ['Settings', 'Appearance']]) {
     await navLink(page, link).click();
-    expect(await spaceAbove(first), link).toBe(3 * await unit(page));
+    expect(await spaceAbove(first), link).toBe(48);
   }
   await page.goto('/queue');
-  expect(await spaceAbove('Up next'), 'Queue').toBe(3 * await unit(page));
+  expect(await spaceAbove('Up next'), 'Queue').toBe(48);
 });
 
 test('in a narrow window, the rail shows icons alone, and their titles name them', async ({ page }) => {
@@ -59,52 +59,53 @@ test('in a narrow window, the rail shows icons alone, and their titles name them
   await expect(library.locator('svg')).toBeVisible();
   expect((await library.locator('.title').boundingBox()).width, 'the title, for a screen reader')
     .toBeLessThanOrEqual(1);
-  expect((await library.locator('svg').boundingBox()).width, 'an icon alone, of 2 units').toBe(2 * await unit(page));
+  expect((await library.locator('svg').boundingBox()).width, 'as large as any icon alone').toBe(32);
   const [, rail] = await shell(page);
   expect(rail, 'a rail as narrow as its icons').toBeLessThan(80);
 });
 
-// The unit is the root's size, which every other size is a multiple of
-// (tokens.css). It follows the window, so that a size looks about as big
-// on a desk as in the hand, and a short window, a phone on its side, keeps
-// a phone's.
-test('the unit follows the window, and sizes follow the unit', async ({ page }) => {
-  await page.goto(episodePath(episodes[0]));
+// Only the headings follow the window (tokens.css): a page's title takes a
+// step of the type's sizes in each class of window, and from 800 px the
+// other headings are an eighth larger. A row's facts and the show's notes
+// keep one size, since a phone's sizes look too large on a desktop.
+test('headings follow the window, and the text keeps its size', async ({ page }) => {
+  await page.goto(showPath);
   const main = page.getByRole('main');
-  const play = main.getByRole('button', { name: 'Play', exact: true });
-  await expect(play).toBeVisible();
-  const title = () => main.getByRole('heading', { level: 1 }).evaluate(h => parseFloat(getComputedStyle(h).fontSize));
-  for (const [width, height, size, step] of [[390, 700, 16, 1.75], [700, 700, 17, 2], [1000, 700, 18, 2],
-                                             [1440, 900, 18, 2.375], [1920, 1000, 20, 2.375], [734, 340, 16, 2]]) {
-    await page.setViewportSize({ width, height });
-    expect(await unit(page), `the unit at ${width} by ${height}`).toBe(size);
-    expect(Math.abs((await play.boundingBox()).height - 2.25 * size), 'a button of 2¼ units').toBeLessThan(0.5);
-    expect(Math.abs(await title() - step * size), "the title on its step of the type's sizes").toBeLessThan(0.5);
+  const size = locator => locator.first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+  const row = main.locator('.show-episode');
+  await expect(row.first()).toBeVisible();
+  for (const [width, ...sizes] of [[390, 28, 24, 20], [700, 32, 24, 20], [1000, 38, 27, 22.5], [1440, 44, 27, 22.5],
+                                   [1920, 44, 27, 22.5]]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect([await size(main.getByRole('heading', { level: 1 })), await size(main.getByRole('heading', { name: 'Episodes' })),
+            await size(row.getByRole('link', { name: episodes[2].title }))],
+           `the title, a section's heading and a row's title at ${width} px`).toEqual(sizes);
+    expect([await size(row.locator('.facts')), await size(main.locator('.show-notes'))],
+           'a row\'s facts and the notes').toEqual([15, 18]);
   }
 });
 
-// Legge and Bigelow: reading is fluent from an x-height of 0.2° at the eye,
-// which is 57.3 times the x-height over the distance, and they give 36 cm
-// as a book's distance and 50 cm as a display's. A phone's pixel is about
-// 0.166 mm, a laptop's 0.2 mm and a 27-inch monitor's 0.23 mm.
+// Legge and Bigelow measure print by the angle of its x-height at the eye,
+// 57.3 times the x-height over the distance, and found books set at 0.23°
+// to 0.24°. A phone's pixel is about 0.166 mm, and a book is read at 36 cm.
 // https://doi.org/10.1167/11.5.8
-test('show notes are past the size where reading slows, in every class of window', async ({ page }) => {
+test("on a phone, show notes are as large to the eye as a book's text", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
   await page.goto(episodePath(episodes[0]));
   const notes = page.getByRole('main').locator('.show-notes');
   await expect(notes).toBeVisible();
   await page.evaluate(() => document.fonts.load('1rem Charis').then(() => document.fonts.ready));
-  for (const [width, height, mm, cm] of [[390, 700, 0.166, 36], [700, 700, 0.2, 50], [1000, 700, 0.2, 50], [1920, 1000, 0.23, 50]]) {
-    await page.setViewportSize({ width, height });
-    const xHeight = await notes.evaluate(el => {
-      const x = document.createElement('span');
-      x.style.cssText = 'display: inline-block; width: 1ex';
-      el.append(x);
-      const { width } = x.getBoundingClientRect();
-      x.remove();
-      return width;
-    });
-    expect(57.3 * xHeight * mm / (cm * 10), `the angle of the x-height at ${width} px`).toBeGreaterThanOrEqual(0.2);
-  }
+  const xHeight = await notes.evaluate(el => {
+    const x = document.createElement('span');
+    x.style.cssText = 'display: inline-block; width: 1ex';
+    el.append(x);
+    const { width } = x.getBoundingClientRect();
+    x.remove();
+    return width;
+  });
+  const angle = 57.3 * xHeight * 0.166 / 360;
+  expect(angle).toBeGreaterThan(0.22);
+  expect(angle).toBeLessThan(0.25);
 });
 
 test('on a phone, a tab shows its icon alone, and its title names it', async ({ page }) => {
@@ -163,11 +164,11 @@ test("in two columns, Home's About is under the shorter list", async ({ page }) 
   expect(underPicks.y).toBeGreaterThan(besideQueue.y);
 });
 
-// Two columns of a measure are 75 units wide, and a show's article 59.5,
-// which is 1,500 and 1,190 px in a window this wide. What's left over goes
-// to both sides of them, rather than all to the side away from the rail.
+// Two columns of a measure are 1,200 px wide, and a show's article 952. In
+// a wider window what's left over goes to both sides of them, rather than
+// all to the side away from the rail.
 test('in a wide window, a page that stops growing is in the middle of the paper', async ({ page }) => {
-  await page.setViewportSize({ width: 2560, height: 1080 });
+  await page.setViewportSize({ width: 1920, height: 1080 });
   const main = page.getByRole('main');
   const margins = selector => main.evaluate((m, s) => {
     const paper = m.querySelector('.paper').getBoundingClientRect();

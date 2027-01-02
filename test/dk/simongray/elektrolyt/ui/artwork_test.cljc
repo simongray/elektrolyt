@@ -50,7 +50,7 @@
                              "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=256 256w, "
                              "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=512 512w, "
                              "/artwork?url=https%3A%2F%2Fexample.org%2Fa.jpg&w=1024 1024w")
-              :sizes    "(min-width: 120em) 60px, (min-width: 50em) 54px, (min-width: 37.5em) 51px, 48px"
+              :sizes    "48px"
               :alt      ""
               :width    48
               :height   48
