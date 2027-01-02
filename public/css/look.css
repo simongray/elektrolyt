@@ -584,11 +584,6 @@ input[type="range"] {
   accent-color: var(--accent);
 }
 
-input[type="checkbox"] {
-  width: 1.15em;
-  height: 1.15em;
-}
-
 label {
   font-size: var(--step--1);
 }
@@ -747,8 +742,7 @@ hr {
    small caps, as a book's chapter opens, the chapters as a contents of
    times and titles, and the transcript hyphenated as the notes are, by its
    own language */
-.episode-intro p,
-.episode-actions > label {
+.episode-intro p {
   color: var(--ink-2);
   font-size: var(--step--1);
 }

@@ -130,6 +130,19 @@
    (icon-of (:icon attrs) (apply str children))
    [:span.visually-hidden children]])
 
+;; WCAG 2.2, SC 3.2.4 Consistent Identification: the same button has the
+;; same icon in a row of a list and on a page, and its words where a row
+;; of buttons has room for them
+;; https://www.w3.org/WAI/WCAG22/Understanding/consistent-identification.html
+(defalias compact-button
+  "A button with the icon that `attrs` has as :icon and then the
+  `children`, its words, which a phone hides from sight (layout.css), when
+  they're its tooltip."
+  [attrs children]
+  [:button.with-icon.compact (merge {:type "button"} (dissoc attrs :icon))
+   (icon-of (:icon attrs) (apply str children))
+   [:span children]])
+
 ;; GOV.UK's buttons can ignore the second click of a double click, so that
 ;; a form isn't sent twice. Here, it would undo the first on a button that
 ;; turns into its opposite, e.g. Subscribe into Unsubscribe. A click's

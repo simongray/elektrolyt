@@ -26,12 +26,9 @@
   (is (= "From another feed" (facts-ui/source-text true)) "from a supplement that names no URL")
   (is (nil? (facts-ui/source-text nil)) "and nothing for its show's own")
   (let [icon-of #(select-keys (second (first (elements controls/icon %))) [:icon :title])
-        mark    (facts-ui/source "https://drpodcast.nu/genstart/feed.xml")
-        label   (facts-ui/labelled-source "https://drpodcast.nu/genstart/feed.xml")]
+        mark    (facts-ui/source "https://drpodcast.nu/genstart/feed.xml")]
     (is (= {:icon icons/puzzle-piece :title "From drpodcast.nu"} (icon-of mark))
-        "which a row marks with a puzzle piece, whose tooltip says it")
-    (is (= "From drpodcast.nu" (spoken mark)) "as a screen reader does")
-    (is (= [{:icon icons/puzzle-piece} "From drpodcast.nu"] [(icon-of label) (text-of label)])
-        "and the episode's page with a puzzle piece before the words")
-    (is (nil? (facts-ui/source nil)))
-    (is (nil? (facts-ui/labelled-source nil)))))
+        "which a puzzle piece marks, whose tooltip says it")
+    (is (= ["From drpodcast.nu" "From drpodcast.nu"] [(spoken mark) (text-of mark)])
+        "as a screen reader does, and the words after it, which only the episode's page shows")
+    (is (nil? (facts-ui/source nil)))))

@@ -5,6 +5,7 @@
             [dk.simongray.elektrolyt.library.inbox.ui :as inbox-ui]
             [dk.simongray.elektrolyt.library.queue.ui :as queue-ui]
             [dk.simongray.elektrolyt.library.queue.ui-test :refer [button-of]]
+            [dk.simongray.elektrolyt.ui.controls :as controls]
             [dk.simongray.elektrolyt.ui.icons :as icons]
             [dk.simongray.elektrolyt.ui-test :refer [elements spoken text-of]]))
 
@@ -32,10 +33,13 @@
              (clicked x "Dismiss Episode 1"))
           "or the row before, at the end"))
     (testing "with icons, which act once for a double click, since the next row moves up under the pointer"
-      (is (= [icons/play icons/rows-plus-bottom icons/rows-plus-top icons/x]
-             (map #(:icon (button-of x (str % " Episode 2"))) ["Play" "Play last" "Play next" "Dismiss"])))
+      (is (= [icons/play icons/rows-plus-top icons/rows-plus-bottom icons/x]
+             (map #(:icon (button-of x (str % " Episode 2"))) ["Play" "Play next" "Play last" "Dismiss"])))
       (is (every? #(= :event/single-click (ffirst (get-in (button-of x (str % " Episode 2")) [:on :click])))
-                  ["Play" "Play last" "Play next" "Dismiss"])))
+                  ["Play" "Play next" "Play last" "Dismiss"])))
+    (is (= ["Play Episode 3" "Play next Episode 3" "Play last Episode 3" "Dismiss Episode 3"]
+           (map text-of (elements controls/icon-button (first (elements :div.inbox-actions x)))))
+        "in the order of an episode's page, with the button that takes it away last")
     (is (= [[:inbox/queue-all] [:page/focus-heading]] (clicked x "Add all to queue")))
     (is (= [[:inbox/dismiss-all] [:page/focus inbox-ui/undo-id]] (clicked x "Dismiss all")))))
 

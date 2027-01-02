@@ -45,20 +45,12 @@
 ;; feed.
 ;; https://podcasters.apple.com/support/set-up-your-show-for-a-subscription
 (defn source
-  "The mark for the row of an episode that came from the feed `supplement`:
-  a puzzle piece whose tooltip and hidden text say where from, or nil."
+  "The mark of an episode that came from the feed `supplement`, or nil: a
+  puzzle piece whose tooltip says where from, then the words, which the
+  stylesheet shows where there's room (layout.css)."
   [supplement]
   (when-let [text (source-text supplement)]
-    [:span
-     (controls/in-text icons/puzzle-piece text)
-     [:span.visually-hidden text]]))
-
-(defn labelled-source
-  "The mark for the page of an episode that came from the feed
-  `supplement`: a puzzle piece and the words that say where from, or nil."
-  [supplement]
-  (when-let [text (source-text supplement)]
-    [:span.source (controls/in-text icons/puzzle-piece) text]))
+    [:span.source (controls/in-text icons/puzzle-piece text) [:span text]]))
 
 (def comma
   "What a screen reader gets between two facts, so that it doesn't run them

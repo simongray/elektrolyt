@@ -59,14 +59,12 @@
                  :icon  icons/play
                  :class "primary"
                  :on    {:click (controls/single-click [[:player/play {:id id} nil] (focus :play)])}})
-   (rows/button "Play last" title
-                {:id   (control-id id :queue)
-                 :icon icons/rows-plus-bottom
-                 :on   {:click (controls/single-click [[:queue/add {:id id} title false] (focus :queue)])}})
-   (rows/button "Play next" title
-                {:id   (control-id id :next)
-                 :icon icons/rows-plus-top
-                 :on   {:click (controls/single-click [[:queue/add {:id id} title true] (focus :next)])}})
+   (for [[words icon next?] queue-ui/places
+         :let [kind (if next? :next :queue)]]
+     (rows/button words title
+                  {:id   (control-id id kind)
+                   :icon icon
+                   :on   {:click (controls/single-click [[:queue/add {:id id} title next?] (focus kind)])}}))
    (rows/button "Dismiss" title
                 {:id   (control-id id :dismiss)
                  :icon icons/x

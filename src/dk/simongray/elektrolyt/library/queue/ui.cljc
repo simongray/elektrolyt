@@ -32,6 +32,15 @@
     (cond-> (time-ui/duration remaining)
       (pos? position) (conj " left"))))
 
+;; One definition for every page, so that the two buttons have the same
+;; words, icons and order wherever an episode can be queued
+(def places
+  "The two places where a button queues an episode, in the order of their
+  buttons: the button's words, its icon, and whether the place is next,
+  ahead of the rest of the queue."
+  [["Play next" icons/rows-plus-top true]
+   ["Play last" icons/rows-plus-bottom false]])
+
 (defn actions
   "The buttons of the `episode` at `position` of the `n` episodes up next
   in `state`, with `next-focus`, the id of the button to focus after a

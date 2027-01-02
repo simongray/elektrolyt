@@ -97,6 +97,8 @@
         buttons #(episode-ui/queue-buttons page %)
         texts   #(map text-of (buttons %))]
     (is (= ["Play next" "Play last"] (texts nil)))
+    (is (every? #(= controls/compact-button (first %)) (concat (buttons nil) (buttons :queued)))
+        "each with words that a phone hides, which leaves its icon")
     (is (= ["Unqueue"] (texts :queued)) "which turn into one once it's queued")
     (is (empty? (texts :current)) "none for the episode that plays")
     (is (= (controls/single-click [[:queue/add (episode/playable page) (:title page) true]
@@ -195,17 +197,15 @@
   (let [state (episode-page nil)
         page  (episode-ui/route-page state)
         intro #(episode-ui/intro state [:h1 "Episode 2"] (merge page %))]
-    (is (= "Episode 2, 1h, Explicit"
+    (is (= "Episode 2, 1h, Explicit, Done"
            (spoken (first (elements :p.facts (intro {:numbering {:type "full" :episode 2} :published nil
                                                      :explicit? true})))))
-        "after the show, which is the heading's subtitle")
-    (is (= "Done" (text-of (last (first (elements :div.episode-actions (intro nil))))))
-        "with the checkbox that marks it played after the buttons")
-    (is (= "Episode 2, 1h, From drpodcast.nu"
+        "after the show, which is the heading's subtitle, with the checkbox that marks it played last")
+    (is (= "Episode 2, 1h, From drpodcast.nu, Done"
            (spoken (first (elements :p.facts (intro {:numbering  {:type "full" :episode 2} :published nil
                                                      :supplement "https://drpodcast.nu/genstart/feed.xml"})))))
         "and the feed it came from when that isn't its show's own")
-    (is (= "Episode 2, 1h 2m"
+    (is (= "Episode 2, 1h 2m, Done"
            (spoken (first (elements :p.facts (episode-ui/intro (assoc-in state [:episodes (:id page) :result :duration] 3720)
                                                                [:h1 "Episode 2"]
                                                                (merge page {:numbering {:type "full" :episode 2} :published nil}))))))

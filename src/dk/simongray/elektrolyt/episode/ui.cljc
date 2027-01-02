@@ -8,6 +8,7 @@
             [dk.simongray.elektrolyt.library.picks.ui :as picks-ui]
             [dk.simongray.elektrolyt.library.played :as played]
             [dk.simongray.elektrolyt.library.queue :as queue]
+            [dk.simongray.elektrolyt.library.queue.ui :as queue-ui]
             [dk.simongray.elektrolyt.player :as player]
             [dk.simongray.elektrolyt.show :as show]
             [dk.simongray.elektrolyt.show.ui :as show-ui]
@@ -109,20 +110,17 @@
     (case queued
       :current nil
       :queued  (list
-                [controls-ui/button {:icon icons/x
-                                     :on   {:click (controls-ui/single-click [[:queue/remove id]])}}
+                [controls-ui/compact-button
+                 {:icon icons/x
+                  :on   {:click (controls-ui/single-click [[:queue/remove id]])}}
                  "Unqueue"])
-      (list
-       [controls-ui/button {:icon         icons/rows-plus-top
-                            :data-refocus unqueue
-                            :on           {:click (controls-ui/single-click [[:queue/add playable title true]
-                                                                             queued-flight])}}
-        "Play next"]
-       [controls-ui/button {:icon         icons/rows-plus-bottom
-                            :data-refocus unqueue
-                            :on           {:click (controls-ui/single-click [[:queue/add playable title false]
-                                                                             queued-flight])}}
-        "Play last"]))))
+      (for [[words icon next?] queue-ui/places]
+        [controls-ui/compact-button
+         {:icon         icon
+          :data-refocus unqueue
+          :on           {:click (controls-ui/single-click [[:queue/add playable title next?]
+                                                           queued-flight])}}
+         words]))))
 
 (def mark-id
   "The id of the checkbox that marks an episode played or unplayed."
@@ -135,8 +133,7 @@
 ;; Played is a state of the episode, which the listener sets and which
 ;; hearing it to its end sets too. So it's a checkbox with one label for
 ;; both states. Its change moves no focus and opens nothing (WCAG 2.2,
-;; SC 3.2.2 On Input). The buttons before it come and go, so it has a
-;; key, which keeps the focus on it.
+;; SC 3.2.2 On Input).
 ;; https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/
 ;; https://www.w3.org/WAI/WCAG22/Understanding/on-input.html
 ;;
@@ -146,7 +143,7 @@
   `entry` in the profile, and marks it played or unplayed."
   [{:keys [id title] :as page} entry]
   (let [played? (boolean (:played? entry))]
-    [:label {:replicant/key mark-id}
+    [:label
      [:input {:type    "checkbox"
               :id      mark-id
               :checked played?
@@ -209,8 +206,8 @@
 ;; https://html.spec.whatwg.org/multipage/sections.html#the-hgroup-element
 (defn intro
   "The header of the article of the episode `page` in `state`: the
-  `heading` with its show, the artwork, the facts, and the buttons that
-  play and queue it, with the box that marks it played after them."
+  `heading` with its show, the artwork, the facts, the last of which marks
+  it played, and the buttons that play and queue it."
   [state heading {:keys [id show language numbering published explicit? ai-content? supplement]
                   :as   page}]
   (let [entry    (player/entry (:library state) id)
@@ -226,12 +223,12 @@
                (facts-ui/time-left duration entry)
                (when explicit? "Explicit")
                (when ai-content? "Made with AI")
-               (facts-ui/labelled-source supplement)]))
+               (facts-ui/source supplement)
+               (played-box page entry)]))
      [:div.episode-actions
       (play-button page (:player state) entry (player/start-time duration (link-time state)))
       (queue-buttons page (queue/place state id))
-      (mark-buttons state page entry)
-      (played-box page entry)]]))
+      (mark-buttons state page entry)]]))
 
 (defn source
   "The site of the feed `supplement` that an episode came from, as a link

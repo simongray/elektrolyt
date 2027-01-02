@@ -202,14 +202,14 @@ button.disclosure {
   vertical-align: calc((var(--drawn-to, 222) - 256) * 1em / 256);
 }
 
-/* where an episode came from, on its own page: the mark on the line of
-   the words after it */
+/* where an episode came from: the mark on the line of the words after
+   it */
 .source {
   white-space: nowrap;
 }
 
-.source > .icon {
-  margin-inline-end: 0.25em;
+.source > span {
+  margin-inline-start: 0.25em;
 }
 
 /* the middle dot between two facts in text that stays on one line, with
@@ -504,15 +504,38 @@ main :is(h2, h3)[tabindex="-1"] {
 }
 
 
-/* Out of sight, but read by a screen reader */
+/* Out of sight, but read by a screen reader, as the words of a source
+   are in a row of a list */
 .visually-hidden,
-.skip-link:not(:focus) {
+.skip-link:not(:focus),
+.source:not(.episode-intro *) > span {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* A phone has no room for words that an icon or a control says too, so
+   they're out of sight there, and a compact button (ui/controls.cljc) is
+   a square like a row's */
+@media (width < 37.5em) {
+  .compact > span,
+  .source > span,
+  .library-choice > label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .compact {
+    min-inline-size: var(--control-height);
+    padding-inline: 0;
+  }
 }
 
 /* The skip link shows when the keyboard reaches it, over the top of the
@@ -791,13 +814,8 @@ main h1,
   grid-column: 2;
 }
 
-/* The buttons of an episode's page wrap below each other on a phone */
 .episode-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5em;
   align-self: end;
-  margin-top: var(--space-2);
 }
 
 /* A show's artwork is a cover across the page on a phone, between its
@@ -825,22 +843,26 @@ main h1,
   }
 }
 
-/* The box that marks an episode done, after its buttons and as tall as
-   they are, which makes it a target past the 24 px of WCAG 2.2, SC 2.5.8
-   Target Size (Minimum). Its word has the line height of the buttons'
-   words, which puts the two on one baseline: with the text's taller line,
-   Chrome drew it 0.9 px above theirs. The box is in the middle of that
-   line, since a box's own baseline differs by browser: Safari on iOS hung
-   it well below the word. */
-.episode-actions > label {
-  display: inline-flex;
-  align-items: center;
-  line-height: normal;
+/* The box that marks an episode done, last in its line of facts: it stays
+   on one line with its word, and the two are a target taller than the
+   line without moving it, past the 24 px of WCAG 2.2, SC 2.5.8 Target
+   Size (Minimum). */
+.episode-intro p label {
+  padding-block: 0.3em;
   white-space: nowrap;
 }
 
-.episode-actions input[type="checkbox"] {
-  margin: 0 0.35em 0 0;
+/* A box's own baseline and size differ by browser, so the box is placed by
+   its middle and sized by the words: as tall as the drawing of an icon
+   among them and on their baseline, as the source's icon before it is */
+.episode-intro p input[type="checkbox"] {
+  position: relative;
+  bottom: calc(0.4em - 0.5ex);
+  width: 0.8em;
+  height: 0.8em;
+  margin: 0 0.25em 0 0;
+  font: inherit;
+  vertical-align: middle;
 }
 
 @media (min-width: 37.5em) {
@@ -1918,6 +1940,9 @@ section > h2 + p[role="status"] {
   z-index: 1;
 }
 
+/* The buttons of an episode in a row that wraps, on its page and in a row
+   of the Queue or the Inbox */
+.episode-actions,
 .queue-actions,
 .inbox-actions {
   display: flex;
@@ -1991,11 +2016,11 @@ section > h2 + p[role="status"] {
   column-gap: var(--space-4);
 }
 
-/* On a phone the two choices are one row without their labels, which a
-   screen reader still reads, and the line of when the shows were last
-   checked is shown after the last show, though it comes before them in
-   the document. Otherwise three rows of controls stood before the first
-   show. The toolbar's parts are laid out as the section's own for that. */
+/* On a phone the two choices are one row without their labels (above), and
+   the line of when the shows were last checked is shown after the last
+   show, though it comes before them in the document. Otherwise three rows
+   of controls stood before the first show. The toolbar's parts are laid
+   out as the section's own for that. */
 @media (width < 37.5em) {
   section:has(> .toolbar > .library-refresh) {
     display: flex;
@@ -2009,15 +2034,6 @@ section > h2 + p[role="status"] {
   .library-tools {
     column-gap: var(--space-2);
     margin-block-end: var(--space-3);
-  }
-
-  .library-choice > label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   .library-refresh {

@@ -269,6 +269,23 @@ test("on a phone, an episode's facts wrap with a dot only between two on the sam
   }
 });
 
+// A checkbox's own size and baseline differ by browser, so a box that went
+// by them stood above or below the line of the icon beside it.
+test("an episode's Done box stands on the baseline of its facts, as tall as an icon among them", async ({ page }) => {
+  await page.goto(episodePath(episodes[0]));
+  const box = await page.getByRole('main').getByLabel('Done').evaluate(input => {
+    const mark = document.createElement('span');
+    mark.style.display = 'inline-block';
+    input.closest('.facts').append(mark);
+    const baseline = mark.getBoundingClientRect().top;
+    mark.remove();
+    const { bottom, height } = input.getBoundingClientRect();
+    return { below: bottom - baseline, height, words: parseFloat(getComputedStyle(input.parentElement).fontSize) };
+  });
+  expect(Math.abs(box.below)).toBeLessThan(0.5);
+  expect(Math.abs(box.height - 0.8 * box.words)).toBeLessThan(0.5);
+});
+
 // A listener knows a show by its artwork, so a phone shows it as a cover
 // across the page, between the title and the description. An episode's
 // artwork is often its show's again, and smaller. A title takes one line
@@ -304,10 +321,17 @@ test("on a phone, a show's artwork is a cover across the page below its title, a
   expect(buttons.y).toBeGreaterThanOrEqual(facts.y + facts.height);
   expect(buttons.y + buttons.height).toBeLessThanOrEqual(artwork.y + artwork.height + 1);
   const play = await main.getByRole('button', { name: 'Play', exact: true }).boundingBox();
-  const done = await box('.episode-actions > label');
-  expect(Math.round(done.y + done.height), 'with Done after the last of them, as tall as a button')
-    .toBe(Math.round(buttons.y + buttons.height));
-  expect(Math.round(done.height)).toBe(Math.round(play.height));
+
+  // the queue buttons are their icons alone there, as in a row of a list,
+  // so that the buttons fit one row, and Play keeps its word
+  const queueing = main.getByRole('button', { name: /^Play (next|last)$/ });
+  const [next, last] = [await queueing.first().boundingBox(), await queueing.last().boundingBox()];
+  expect(Math.round(next.width), 'a square').toBe(Math.round(next.height));
+  expect(play.width).toBeGreaterThan(1.5 * play.height);
+  expect([next.y, last.y].map(Math.round), 'on the row of Play').toEqual([play.y, play.y].map(Math.round));
+  await page.setViewportSize({ width: 800, height: 844 });
+  expect((await queueing.first().boundingBox()).width, 'and with their words in a wider window')
+    .toBeGreaterThan(2 * next.width);
 });
 
 test('a header without artwork keeps no column for it, on a phone or a wider screen', async ({ page }) => {
