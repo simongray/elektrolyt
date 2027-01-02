@@ -76,15 +76,24 @@
   --cap-height: 0.671;
   --line-middle: 0.415;
 
-  /* sizes in rem, and fluid only as rem plus vw, so that zooming to 200%
-     still enlarges them (WCAG 2.2, SC 1.4.4)
+  /* The type's sizes, each 7/6 of the one before to the nearest sixteenth
+     of the unit (below), which is a whole pixel on a phone. None has a
+     part that follows the viewport, so that zooming to 200% still
+     enlarges them (WCAG 2.2, SC 1.4.4).
      https://adrianroselli.com/2019/12/responsive-type-and-zoom.html */
   --step--1: 0.9375rem;
-  --step-0: clamp(1.0625rem, 1rem + 0.2vw, 1.125rem);
+  --step-0: 1.0625rem;
   --step-1: 1.25rem;
   --step-2: 1.5rem;
-  --step-3: clamp(1.75rem, 1.3rem + 1.8vw, 2.75rem);
+  --step-3: 1.75rem;
+  --step-4: 2rem;
+  --step-5: 2.375rem;
+  /* show notes, between two steps */
   --step-text: 1.125rem;
+  /* a page's title, the one text that changes step with the window
+     (below), up to about twice the show notes, the step that Legge and
+     Bigelow found from a newspaper's text to its subheads */
+  --step-title: var(--step-3);
   --leading: 1.45;
   --leading-text: 1.6;
   --weight-display: 400;
@@ -92,7 +101,7 @@
   --weight-strong: 700;
   --caps-tracking: 0.06em;
 
-  --gutter: clamp(16px, 4vw, 32px);
+  --gutter: clamp(1rem, 4vw, 2rem);
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 1rem;
@@ -108,17 +117,31 @@
   --lift: 0 0 5px oklch(0% 0 0 / 0.3);
   /* artwork's corners, barely rounded, as a printed square's are */
   --artwork-radius: 3px;
-  /* the least height of a control, past the 24 px of WCAG 2.2, SC 2.5.8
-     Target Size (Minimum), and low enough to keep a row of them compact;
-     the links of the navigation keep 44 px (layout.css)
+  /* the least height of a control, 36 px on a phone: past the 24 px of
+     WCAG 2.2, SC 2.5.8 Target Size (Minimum), and low enough to keep a row
+     of them compact; the links of the navigation have the target of an
+     icon alone (layout.css)
      https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html */
-  --control-height: 36px;
-  /* An icon alone, e.g. Play, whose lines are as heavy as the stems of the
-     text's letters in Charis Regular, and its target, the 44 px of WCAG
-     2.2, SC 2.5.5 Target Size (Enhanced)
+  --control-height: 2.25rem;
+  /* An icon's three sizes, by the text it's with. Among words it's as
+     tall as they are. Before a word in a button it's a little larger,
+     since its lines are thinner than the letters' stems. Alone, e.g.
+     Play, it's 32 px on a phone, where its lines are as heavy as the
+     stems of the text's letters in Charis Regular, in a target of the
+     44 px of WCAG 2.2, SC 2.5.5 Target Size (Enhanced).
      https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html */
-  --icon-alone: 32px;
-  --icon-alone-target: 44px;
+  --icon-in-text: 1em;
+  --icon-with-word: 1.25em;
+  --icon-alone: 2rem;
+  --icon-alone-target: 2.75rem;
+  /* Artwork's four sizes: in a row, about as tall as its title and facts;
+     in a row of three lines or more; beside a page's title, about as tall
+     as the title, its facts and its buttons; and in a page's margin, as
+     wide as the column of Details (layout.css) */
+  --art-row: 3rem;
+  --art-list: 4rem;
+  --art-lead: 10rem;
+  --art-margin: 16rem;
 
   /* The app's own colours, neutral, since the artwork gives it most of its
      colour: the player's bar takes the first while no artwork colours it,
@@ -187,6 +210,47 @@
      it, since multiplying would turn it almost black.
      https://www.w3.org/TR/compositing-1/#blendingmultiply */
   --print-blend: multiply;
+}
+
+/* The unit: every size is a multiple of the root's, in rem or em, so that
+   everything keeps its proportions, and the root's follows the window,
+   since a wider window is mostly a screen farther from the eye. By Legge
+   and Bigelow's measure, the angle of the x-height at the eye, reading is
+   fluent from 0.2° and books are set at 0.24°. Show notes are 0.23° on a
+   phone at a book's 36 cm, and these steps keep them at 0.22° on a laptop
+   at a display's 50 cm. The unit is a share of the reader's own default,
+   and changes where the layout does (layout.css) and for a large screen.
+   https://doi.org/10.1167/11.5.8 */
+@media (min-width: 37.5em) {
+  :root {
+    --step-title: var(--step-4);
+    font-size: 106.25%;
+  }
+}
+
+@media (min-width: 50em) {
+  :root {
+    font-size: 112.5%;
+  }
+}
+
+@media (min-width: 90em) {
+  :root {
+    --step-title: var(--step-5);
+  }
+}
+
+@media (min-width: 120em) {
+  :root {
+    font-size: 125%;
+  }
+}
+
+/* a short window is a phone on its side, still in the hand */
+@media (max-height: 30em) {
+  :root {
+    font-size: 100%;
+  }
 }
 
 /* The grain at the texture's own pixels on a screen of twice the

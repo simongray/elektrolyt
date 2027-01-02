@@ -66,18 +66,30 @@
   [sizes]
   (str/join ", " (map #(str (:href %) " " (:width %) "w") sizes)))
 
+;; The unit follows the window (tokens.css), and a length in a sizes
+;; attribute can't follow the root's size, so the width in each class of
+;; window is spelled out
+(defn by-unit
+  "The sizes attribute of artwork that's `size` CSS pixels wide where the
+  unit is 16, with its width in each class of window."
+  [size]
+  (str "(min-width: 120em) " (Math/round (* size 1.25)) "px, "
+       "(min-width: 50em) " (Math/round (* size 1.125)) "px, "
+       "(min-width: 37.5em) " (Math/round (* size 1.0625)) "px, "
+       size "px"))
+
 ;; The artwork heads the Details column once the main content is 48 rem
-;; wide, in a window about 63 em wide with the rail and the gutters. Rem
+;; wide, in a window about 74 em wide with the rail and the gutters. Rem
 ;; follows the reader's font size, as the layout does.
 (def intro-sizes
   "The sizes attribute of the artwork in the header of an episode, at the
   head of the Details column or else beside the title."
-  "(min-width: 63em) 16rem, 10rem")
+  "(min-width: 120em) 20rem, (min-width: 74em) 18rem, (min-width: 50em) 11.25rem, (min-width: 37.5em) 10.625rem, 7.5rem")
 
 (def cover-sizes
   "The sizes attribute of the artwork in the header of a show, which is a
   cover across the page on a phone, between the gutters of 4vw each."
-  "(min-width: 63em) 16rem, (min-width: 37.5em) 10rem, 92vw")
+  "(min-width: 120em) 20rem, (min-width: 74em) 18rem, (min-width: 50em) 11.25rem, (min-width: 37.5em) 10.625rem, 92vw")
 
 ;; CSS Wizardry, the ultimate LQIP technique: a small copy that's likely in
 ;; the cache, e.g. the one that a row of 48 or a search result of 64 pixels
@@ -99,8 +111,9 @@
 ;; beside the artwork names the show, so the alt is empty.
 (defn img
   "The img of the artwork of `x`, a show or an episode, `size` CSS pixels
-  square, with the `attrs` merged in, or nil without artwork. With :under
-  in the `attrs`, a small copy lies under it while it loads."
+  square where the unit is 16, with the `attrs` merged in, or nil without
+  artwork. With :under in the `attrs`, a small copy lies under it while it
+  loads."
   [{:keys [artwork] :as x} size attrs]
   (when artwork
     (let [candidates (sizes x)]
@@ -111,7 +124,7 @@
                     :decoding "async"}
                    (when (seq candidates)
                      {:srcset (srcset candidates)
-                      :sizes  (str size "px")})
+                      :sizes  (by-unit size)})
                    (cond-> (dissoc attrs :under)
                      (:under attrs) (update :style merge (under x))))])))
 

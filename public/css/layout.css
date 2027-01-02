@@ -100,8 +100,8 @@ button.disclosure {
 }
 
 .with-icon .icon {
-  width: 1.25em;
-  height: 1.25em;
+  width: var(--icon-with-word);
+  height: var(--icon-with-word);
 }
 
 /* While the episode waits for data, a ring in the icon's place (look.css),
@@ -197,8 +197,8 @@ button.disclosure {
    their baseline, by where controls/drawn-to says that the drawing ends
    in its box of 256 units, or else at 222, as the arrow of a link does */
 .icon.in-text {
-  width: 1em;
-  height: 1em;
+  width: var(--icon-in-text);
+  height: var(--icon-in-text);
   vertical-align: calc((var(--drawn-to, 222) - 256) * 1em / 256);
 }
 
@@ -375,16 +375,15 @@ main :is(h2, h3)[tabindex="-1"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
+  min-height: var(--icon-alone-target);
 }
 
 .shell > nav .icon {
-  width: 24px;
-  height: 24px;
+  width: var(--icon-alone);
+  height: var(--icon-alone);
 }
 
-/* A tab has an icon as large as the player's in a taller bar, which a
-   thumb finds sooner.
+/* A tab's bar is taller, which a thumb finds sooner.
 
    The bar is sticky, though it never moves: Safari on iOS extends the
    colour of a bar that's fixed or sticky at the top of the window into
@@ -401,12 +400,7 @@ main :is(h2, h3)[tabindex="-1"] {
   }
 
   .shell > nav a {
-    min-height: 56px;
-  }
-
-  .shell > nav .icon {
-    width: var(--icon-alone);
-    height: var(--icon-alone);
+    min-height: 3.5rem;
   }
 
   /* As an app on an iPhone's Home Screen (theme.js), the page started
@@ -466,7 +460,7 @@ main :is(h2, h3)[tabindex="-1"] {
 
   /* a link of icons alone, with room around its icon */
   .shell > nav a {
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-2);
   }
 
   /* as far from the rail's edge as from the top of the page */
@@ -490,16 +484,16 @@ main :is(h2, h3)[tabindex="-1"] {
      the whole line, which a flex row would centre it on, above them. */
   .shell > nav a {
     display: block;
-    padding-block: calc((44px - 1lh) / 2);
+    padding-block: calc((var(--icon-alone-target) - 1lh) / 2);
     padding-inline: var(--space-4);
     text-align: end;
   }
 
   .shell > nav .icon {
-    width: 22px;
-    height: 22px;
+    width: var(--icon-with-word);
+    height: var(--icon-with-word);
     margin-inline-start: 0.5em;
-    vertical-align: calc(0.28em - 11px);
+    vertical-align: calc(0.28em - var(--icon-with-word) / 2);
   }
 }
 
@@ -587,13 +581,14 @@ p.counting {
 
 .search-results article {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: var(--art-list) minmax(0, 1fr);
   column-gap: 1em;
   align-items: start;
 }
 
 .search-results img {
   grid-row: span 5;
+  width: var(--art-list);
   object-fit: cover;
 }
 
@@ -641,8 +636,8 @@ main h1,
 .skeleton-rows .show-episode > div:first-child {
   grid-column: 1;
   grid-row: span 2;
-  width: 48px;
-  height: 48px;
+  width: var(--art-row);
+  height: var(--art-row);
 }
 
 .skeleton-rows .show-episode > div:not(:first-child) {
@@ -873,7 +868,7 @@ main h1,
   .episode-intro img,
   .show-intro img {
     grid-row: 1 / -1;
-    width: 10rem;
+    width: var(--art-lead);
   }
 }
 
@@ -919,7 +914,7 @@ main h1,
    of the column keeps its place, since the artwork lies over it. */
 @container (min-width: 48rem) {
   .with-details {
-    --column: 16rem;
+    --column: var(--art-margin);
     position: relative;
     grid-template-columns: var(--column) minmax(0, 1fr);
     grid-template-rows: auto auto auto 1fr;
@@ -1004,7 +999,11 @@ main h1,
   display: flex;
   align-items: center;
   gap: 0.5em;
-  min-height: 48px;
+  min-height: var(--art-row);
+}
+
+.person img {
+  width: var(--art-row);
 }
 
 
@@ -1037,8 +1036,8 @@ main h1,
   --player-row: calc(var(--player-icon) + 2 * var(--player-space));
   /* the seek bar: its input, its thumb and its track (look.css) */
   --player-bar: 1.25rem;
-  --player-thumb: 16px;
-  --player-track: 4px;
+  --player-thumb: 1rem;
+  --player-track: 0.25rem;
   /* the artwork's size, as tall as the rows beside it */
   --player-height: var(--player-row);
   display: grid;
@@ -1237,7 +1236,7 @@ main h1,
    under the seek bar's. */
 @media (width < 37.5em) {
   :root[data-standalone] .player-transport {
-    padding-block-end: calc(var(--player-inset) + 20px);
+    padding-block-end: calc(var(--player-inset) + 1.25rem);
   }
 }
 
@@ -1267,8 +1266,8 @@ main h1,
   content: "";
   position: absolute;
   inset: 0;
-  width: calc(var(--player-icon) + 6px);
-  height: calc(var(--player-icon) + 6px);
+  width: calc(var(--player-icon) + 0.375rem);
+  height: calc(var(--player-icon) + 0.375rem);
   margin: auto;
   border-radius: 50%;
   pointer-events: none;
@@ -1779,7 +1778,7 @@ section > h2 + p[role="status"] {
 .inbox-episode,
 .show-episode {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-columns: var(--art-row) minmax(0, 1fr);
   column-gap: 1em;
   align-items: start;
 }
@@ -1788,7 +1787,7 @@ section > h2 + p[role="status"] {
 .inbox-episode img,
 .show-episode img {
   grid-row: span 3;
-  width: 48px;
+  width: var(--art-row);
   object-fit: cover;
 }
 
@@ -1818,7 +1817,7 @@ section > h2 + p[role="status"] {
 
 .pick img {
   flex: none;
-  width: 48px;
+  width: var(--art-row);
 }
 
 .pick h3 {
@@ -1958,8 +1957,8 @@ section > h2 + p[role="status"] {
 }
 
 :is(.setting-control, .queue-actions, .inbox-actions) .icon-button .icon {
-  width: 1.25em;
-  height: 1.25em;
+  width: var(--icon-with-word);
+  height: var(--icon-with-word);
 }
 
 /* an episode's buttons at the end of its row, where the page has room for
@@ -1967,7 +1966,7 @@ section > h2 + p[role="status"] {
 @container (inline-size >= 30em) {
   .queue-episode:has(> .queue-actions),
   .inbox-episode {
-    grid-template-columns: 48px minmax(0, 1fr) auto;
+    grid-template-columns: var(--art-row) minmax(0, 1fr) auto;
   }
 
   .queue-episode > .queue-actions,
@@ -2106,14 +2105,14 @@ section > h2 + p[role="status"] {
 
 .library-shows:is(.list, .auto) .library-show {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: var(--art-list) minmax(0, 1fr);
   column-gap: 1em;
   align-items: start;
 }
 
 .library-shows:is(.list, .auto) .library-show img {
   grid-row: span 3;
-  width: 64px;
+  width: var(--art-list);
 }
 
 .library-shows:is(.list, .auto) .library-show > :not(img) {

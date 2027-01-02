@@ -343,7 +343,8 @@
     (let [{:keys [srcset sizes alt]} (second (first (elements :img (last (elements :div aside)))))]
       (is (re-find #"^/artwork\?url=https%3A%2F%2Fexample.org%2Fadam.jpg&w=64 64w" srcset)
           "each with a picture from the server's thumbnails rather than the original")
-      (is (= ["48px" ""] [sizes alt]))))
+      (is (= ["(min-width: 120em) 60px, (min-width: 50em) 54px, (min-width: 37.5em) 51px, 48px" ""]
+             [sizes alt]))))
   (testing "no Details before the feed has any"
     (let [state (show-page {:searches {"q" {:results [{:guid "g" :url url :title "A Show"}]}}
                             :requests {[:whole url] {}}})

@@ -22,7 +22,7 @@ h4 {
 }
 
 h1 {
-  font-size: var(--step-3);
+  font-size: var(--step-title);
   font-weight: var(--weight-display);
   line-height: 1.15;
 }
@@ -290,16 +290,16 @@ time,
 
 @media (width < 37.5em) {
   .shell > nav a[aria-current]::after {
-    inset-inline: calc(50% - 16px);
-    inset-block-end: 7px;
+    inset-inline: calc(50% - var(--icon-alone) / 2);
+    inset-block-end: calc(0.75rem - 5px);
     border-top: 2px solid;
   }
 }
 
 @media (37.5em <= width < 50em) {
   .shell > nav a[aria-current]::after {
-    inset-inline-start: calc(50% - 17px);
-    inset-block: calc(50% - 12px);
+    inset-inline-start: calc(50% - var(--icon-alone) / 2 - 5px);
+    inset-block: calc(50% - var(--icon-alone) / 2);
     border-inline-start: 2px solid;
   }
 }
@@ -563,7 +563,7 @@ button[aria-disabled="true"]:is(:hover, :focus-visible, :active) {
 /* the type of a show's title and byline, as the rules of the heading and
    its byline give it, which the show's bookmark spans (layout.css) */
 .with-bookmark {
-  --title-size: var(--step-3);
+  --title-size: var(--step-title);
   --title-leading: 1.15;
   --byline-size: var(--step-0);
   --byline-leading: var(--leading);
