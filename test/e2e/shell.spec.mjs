@@ -220,6 +220,20 @@ test("a new page's heading shows a focus ring after a key, and none after a pres
   expect(await ringed('Settings')).toBe(true);
 });
 
+// Back takes the heading with the focus out of the page, e.g. an episode's,
+// and the heading of the page that returns takes the focus over, which is
+// a move by a script too. Without the same request, this fails in WebKit.
+test('the heading that takes the focus after Back shows no ring after a press', async ({ page }) => {
+  const main = page.getByRole('main');
+  const heading = name => main.getByRole('heading', { level: 1, name });
+  await page.goto(showPath);
+  await main.getByRole('link', { name: episodes[0].title }).click();
+  await expect(heading(episodes[0].title)).toBeFocused();
+  await page.goBack();
+  await expect(heading(showTitle)).toBeFocused();
+  expect(await heading(showTitle).evaluate(h => h.matches(':focus-visible'))).toBe(false);
+});
+
 test('the bold of the headings and the buttons comes with the page, before they render', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();

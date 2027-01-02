@@ -682,6 +682,7 @@
   ;; the page's frame at once, while the library is read
   (document/decodable!)
   (runtime/on-press! #(reset! document/by-pointer? %))
+  (runtime/on-change! document/chosen!)
   (document/render! (ui/starting @store js/location.pathname))
   (perf/mark! "startup/frame")
   (runtime/hold-links! #(contains? @store :route)

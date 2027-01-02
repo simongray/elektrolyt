@@ -106,6 +106,35 @@
                                                         (.setAttribute "href" href)))
       (not= href (.getAttribute link "href")) (.setAttribute link "href" href))))
 
+;; Safari shows the keyboard's focus ring after a tap or a click too, e.g.
+;; on a page's heading after Back, a dialog's first button and a select on
+;; iOS. So the app asks for no ring when it moves the focus after a press
+;; of a pointer, and leaves the ring to the browser after a key.
+;; https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo
+;; https://html.spec.whatwg.org/multipage/interaction.html#dom-focusoptions-focusvisible
+(defonce ^{:doc "Whether the listener's last press was of a pointer, not
+  of a key, which the app keeps up to date as it starts."}
+  by-pointer?
+  (atom false))
+
+(defn focus-on!
+  "Move the focus to the `element`, without scrolling to it when `still?`,
+  and without a ring when the listener last pressed a pointer."
+  [^js element still?]
+  ;; the request does nothing for an element that has the focus already,
+  ;; so one that shows the ring gives the focus up first
+  (when (and @by-pointer? (.matches element ":focus-visible"))
+    (.blur element))
+  (.focus element #js {:preventScroll still?
+                       :focusVisible  (if @by-pointer? false js/undefined)}))
+
+(defn chosen!
+  "Take the ring off the `element` when it's a select that shows one, once
+  the listener has chosen from it."
+  [^js element]
+  (when (and (= "SELECT" (.-tagName element)) (.matches element ":focus-visible"))
+    (focus-on! element true)))
+
 ;; WCAG 2.2, SC 2.4.3 Focus Order: when a render removes the focused
 ;; element, the focus falls to the body, where a keyboard or a screen
 ;; reader loses its place, e.g. on an Undo that another tab left nothing
@@ -129,7 +158,7 @@
                              (not (.-isConnected focused))
                              (.getAttribute focused "data-refocus"))]
       (some-> (js/document.querySelector selector)
-              (.focus #js {:preventScroll (= "H1" (.-tagName focused))}))))
+              (focus-on! (= "H1" (.-tagName focused))))))
   (let [title (ui/document-title state)]
     (when (not= title js/document.title)
       (set! js/document.title title)))
@@ -175,7 +204,7 @@
 (defn focus!
   "Move the focus to the element `id`, where there's one."
   [id]
-  (some-> (js/document.getElementById id) .focus))
+  (some-> (js/document.getElementById id) (focus-on! false)))
 
 (defn clip-box
   "The box that `el` shows inside: its nearest ancestor's that doesn't let
@@ -203,28 +232,6 @@
         (.setAttribute list "data-above" ""))
       (.scrollIntoView list #js {:block    "nearest"
                                  :behavior (if (runtime/motion?) "smooth" "auto")}))))
-
-;; Selectors 4, :focus-visible: when a script moves the focus, the new
-;; element shows a ring only if the one before it did, so after a key and
-;; not after a tap or a click. Chrome and Firefox keep to that. Safari
-;; draws a ring after a press on a link all the same, on a Mac and on iOS
-;; (26.3), e.g. around the heading of every new page, since a press there
-;; leaves the focus off the link. A move to a heading after a press of a
-;; pointer therefore asks for no ring with focusVisible, which Safari and
-;; Firefox support.
-;; https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo
-;; https://html.spec.whatwg.org/multipage/interaction.html#dom-focusoptions-focusvisible
-(defonce ^{:doc "Whether the listener's last press was of a pointer, not
-  of a key, which the app keeps up to date as it starts."}
-  by-pointer?
-  (atom false))
-
-(defn focus-on!
-  "Move the focus to the `heading`, without scrolling to it when `still?`,
-  and without a ring when the listener last pressed a pointer."
-  [^js heading still?]
-  (.focus heading #js {:preventScroll still?
-                       :focusVisible  (if @by-pointer? false js/undefined)}))
 
 (defn focus-heading!
   "Move the focus to the heading of the page."
@@ -276,11 +283,13 @@
                         (scroll!)))))))
 
 (defn open-dialog!
-  "Open the dialog `id` as a modal, with its return value cleared."
+  "Open the dialog `id` as a modal, with its return value cleared and the
+  focus on the button that it opens with."
   [id]
-  (when-let [dialog (js/document.getElementById id)]
+  (when-let [^js dialog (js/document.getElementById id)]
     (set! (.-returnValue dialog) "")
-    (.showModal dialog)))
+    (.showModal dialog)
+    (some-> (.querySelector dialog "[autofocus]") (focus-on! true))))
 
 (defn flight
   "The keyframes of a copy of the box `a` that flies into the box `b` and
@@ -479,7 +488,7 @@
   (when (= "Escape" (.-key event))
     (let [element (.-currentTarget event)]
       (.setAttribute element "data-dismissed" "")
-      (some-> (.querySelector element "button") .focus))))
+      (some-> (.querySelector element "button") (focus-on! false)))))
 
 (defn restore-on-leave!
   "Let the element of the pointer or focus `event` show on hover and focus

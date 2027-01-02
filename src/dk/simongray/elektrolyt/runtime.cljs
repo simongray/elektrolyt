@@ -268,6 +268,12 @@
   (.addEventListener js/document "pointerdown" (fn [_] (f true)) true)
   (.addEventListener js/document "keydown" (fn [_] (f false)) true))
 
+(defn on-change!
+  "Call `f` with each element of the document whose value the listener
+  changes."
+  [f]
+  (.addEventListener js/document "change" #(f (.-target %))))
+
 (defn follow-history!
   "Follow the window's history with the reitit `router` and `opts`,
   calling `on-navigate` with each match, the current one first."

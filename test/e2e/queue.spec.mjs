@@ -182,6 +182,25 @@ test("an episode moves by a drag of its grip in the player's fan, where a press 
   await expect(page, 'without following the link under the dimmed page').toHaveURL(url);
 });
 
+// WebKit draws the keyboard's ring around the button that a dialog opens
+// with after a press of a pointer too, unless the app asks for none
+// (ui/document.cljs), so this fails in WebKit without that.
+test('the dialog opens with a focus ring on Cancel after a key, and none after a press', async ({ page }) => {
+  await queueTwo(page);
+  const clear = upNext(page).getByRole('button', { name: 'Clear the queue' });
+  const cancel = page.getByRole('dialog', { name: 'Clear the queue?' }).getByRole('button', { name: 'Cancel' });
+  const ringed = () => cancel.evaluate(button => button.matches(':focus-visible'));
+
+  await clear.click();
+  await expect(cancel).toBeFocused();
+  expect(await ringed()).toBe(false);
+  await cancel.click();
+
+  await clear.press('Enter');
+  await expect(cancel).toBeFocused();
+  expect(await ringed()).toBe(true);
+});
+
 test('clearing the queue asks first, and moves the focus to Undo', async ({ page }) => {
   await queueTwo(page);
   const clear = upNext(page).getByRole('button', { name: 'Clear the queue' });
